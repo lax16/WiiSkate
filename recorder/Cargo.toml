@@ -1,0 +1,20 @@
+[workspace]
+members = [".", "sim", "bevy-shim", "bevy-shim-derive", "skate-mods-shim"]
+
+[package]
+name = "wiiskate-recorder"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+description = "Makes clips.bin for the WiiSkate Riivolution patch from the user's own Skate 3 disc image"
+
+[dependencies]
+wiiskate-sim = { path = "sim" }
+skate-data = { path = "../skate-3-rust-engine/crates/skate-data" }
+serde_json = "1.0"
+flate2 = "1"
+sha2 = "0.10"
+
+[profile.release]
+strip = true

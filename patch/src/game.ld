@@ -1,0 +1,27 @@
+/* Mario Kart Wii PAL (RMCP01). Names from Wiicompiled/projects/mkwii/MAP.txt and CLAUDE.md. */
+ModuleLinker_Link = 0x8000A188;
+DVDConvertPathToEntrynum = 0x8015DF4C;
+DVDFastOpen = 0x8015E254;
+DVDClose = 0x8015E568;
+DVDReadPrio = 0x8015E834;
+DCFlushRange = 0x801A162C;
+ICInvalidateRange = 0x801A1710;
+OSReport = 0x801A25D0;
+KartLink_SetDamageType = 0x80590D5C;
+KartLink_GetTrick = 0x80591914;
+OperatorNew = 0x80229DF0;
+SCGetAspectRatio = 0x801B1BE4;
+ResShp_Init = 0x8004F550;
+ControlLoader_Load = 0x805C2C60;
+Layout_FindPane = 0x805E8368;
+UIControl_InitControlGroup = 0x8063D268;
+UIControl_AddControl = 0x8063D278;
+LayoutUIControl_ct = 0x8063D798;
+LayoutUIControl_SetTextBoxMessage = 0x8063DCBC;
+LayoutUIControl_SetPaneVisibility = 0x8063E54C;
+g_coastFactor = 0x808B5B20;
+g_input = 0x809BD70C;
+g_racedata = 0x809BD728;
+g_raceManager = 0x809BD730;
+g_sectionManager = 0x809C1E38;
+RaceinfoPlayer_EndLap = 0x805349B8; /* test aid */

@@ -1,0 +1,18 @@
+<wiidisc version="1" root="/wiiskate">
+  <id game="RMC"><region type="P"/></id>
+  <options>
+    <section name="WiiSkate">
+      <option name="Skateboard" default="1">
+        <choice name="Enabled"><patch id="wiiskate"/></choice>
+      </option>
+    </section>
+  </options>
+  <patch id="wiiskate">
+    <!-- Loader over the unused debugger vectors; the call that links StaticR.rel goes through it. -->
+    <memory offset="0x80004000" valuefile="loader.bin"/>
+    <memory offset="0x800074C4" original="48002CC5" value="@CALL@"/>
+    <file disc="/skate/skate.bin" external="skate.bin" create="true"/>
+    <!-- Skate 3 animations, made by the recorder from your own disc image. -->
+    <file disc="/skate/clips.bin" external="clips.bin" create="true"/>
+  </patch>
+</wiidisc>

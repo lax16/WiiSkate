@@ -1,0 +1,9 @@
+# Animations from Skate 3 and game images: never commit or share these.
+clips.bin
+*.iso
+*.wbfs
+*.rvz
+*.big
+
+target/
+__pycache__/

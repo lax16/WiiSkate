@@ -1,0 +1,214 @@
+#include "rig.h"
+
+#include "game.h"
+
+namespace {
+
+constexpr V3 kLeft{1, 0, 0}, kUp{0, 1, 0}, kForward{0, 0, 1};
+constexpr f32 kSkateAnkle = 0.125f; // Skate's ankle over the deck root, metres
+
+} // namespace
+
+bool Same(const char* a, const char* b) {
+    while (*a && *a == *b) {
+        ++a, ++b;
+    }
+    return *a == *b;
+}
+
+bool Rig::HasPrefix(const char* name) const {
+    for (u32 i = 0; i < m_prefixLength; ++i) {
+        if (name[i] != m_prefix[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+s32 Rig::Find(const char* name) const {
+    const Group* group = m_model->Section(Mdl0::kBones);
+    for (u32 i = 0; i < Count(group); ++i) {
+        if (HasPrefix(group->Name(i)) && Same(group->Name(i) + m_prefixLength, name)) {
+            return static_cast<s32>(m_model->Bone(i)->Index());
+        }
+    }
+    return -1;
+}
+
+bool Rig::Build(const Mdl0* model) {
+    m_model = model;
+    m_ok = false;
+    const Group* group = model->Section(Mdl0::kBones);
+    m_count = Count(group);
+    if (m_count == 0 || m_count > kMaxBones) {
+        OSReport("[skate] driver with %u bones: not posed\n", m_count);
+        return false;
+    }
+    // Peach, Daisy and Rosalina have two skeletons in the menu: `skl_root`... in the biker suit and
+    // `pcd_skl_root`... in the dress, which is the one shown on karts.
+    m_prefixLength = 0;
+    for (u32 i = 0; i < m_count && !m_prefixLength; ++i) {
+        const char* name = group->Name(i);
+        for (u32 n = 1; name[n - 1]; ++n) {
+            if (name[n - 1] == '_' && Same(name + n, "skl_root")) {
+                m_prefix = name;
+                m_prefixLength = n;
+                break;
+            }
+        }
+    }
+    for (u32 i = 0; i < m_count; ++i) {
+        const BoneData* data = model->Bone(i);
+        if (data->Index() >= m_count) {
+            return false;
+        }
+        Bone& b = m_bones[data->Index()];
+        b.parent = data->Parent() ? static_cast<s8>(data->Parent()->Index()) : -1;
+        b.role = kRigid;
+        b.side = 0;
+        b.onHead = false;
+        b.spare = !HasPrefix(group->Name(i));
+        b.matrixId = static_cast<u16>(data->MatrixId());
+        const Mtx& bind = data->Bind();
+        b.rotation = FrameOf(bind.Column(0), bind.Column(1));
+        b.position = bind.Column(3);
+    }
+    struct Core {
+        const char* name;
+        Role role;
+        u8 side;
+        const char* child; // what a limb aims at
+    };
+    static const Core kCore[] = {
+        {"skl_root", kPelvis, 0, nullptr},    {"spin", kTorso, 0, nullptr},
+        {"face_1", kHeadRole, 0, nullptr},    {"leg_l1", kThigh, 0, "leg_l2"},
+        {"leg_l2", kShin, 0, "ankle_l1"},     {"ankle_l1", kSole, 0, nullptr},
+        {"leg_r1", kThigh, 1, "leg_r2"},      {"leg_r2", kShin, 1, "ankle_r1"},
+        {"ankle_r1", kSole, 1, nullptr},      {"arm_l1", kUpperArm, 0, "arm_l2"},
+        {"arm_l2", kForearm, 0, "wrist_l1"},  {"arm_r1", kUpperArm, 1, "arm_r2"},
+        {"arm_r2", kForearm, 1, "wrist_r1"},
+    };
+    V3 hips[2], ankles[2], knee{};
+    for (const Core& c : kCore) {
+        const s32 i = Find(c.name), child = c.child ? Find(c.child) : 0;
+        if (i < 0 || child < 0) {
+            OSReport("[skate] driver without %s: not posed\n", i < 0 ? c.name : c.child);
+            return false;
+        }
+        Bone& b = m_bones[i];
+        b.role = c.role;
+        b.side = c.side;
+        const V3 aim = c.child ? m_bones[child].position - b.position : kUp;
+        M3 frame{};
+        switch (c.role) {
+        case kPelvis:
+        case kTorso: frame = FrameOf(kLeft, kUp); break;
+        case kHeadRole: frame = FrameOf(kUp, kLeft); m_head = i; break;
+        case kThigh: hips[c.side] = b.position; frame = FrameOf(aim, kLeft); break;
+        case kShin: knee = b.position; frame = FrameOf(aim, kLeft); break;
+        // Skate's ankle -> toe slopes down 37 degrees when the sole is flat.
+        case kSole: ankles[c.side] = b.position; frame = FrameOf(kForward * 0.8f - kUp * 0.6f, kUp); break;
+        default: frame = FrameOf(aim, Cross(aim, kForward)); break;
+        }
+        b.follow = Transpose(frame) * b.rotation;
+    }
+    for (u32 i = 0; i < m_count; ++i) {
+        Bone& b = m_bones[i];
+        if (b.parent >= static_cast<s32>(i)) {
+            return false; // parents come first
+        }
+        b.localOffset = b.position;
+        b.localRotation = b.rotation;
+        if (b.parent >= 0) {
+            const Bone& p = m_bones[b.parent];
+            const M3 back = Transpose(p.rotation);
+            b.localOffset = back * (b.position - p.position);
+            b.localRotation = back * b.rotation;
+            b.onHead = b.parent == m_head || p.onHead;
+        }
+    }
+    m_thigh = Length(knee - hips[1]); // the loop ends with the right leg
+    m_shin = Length(ankles[1] - knee);
+    m_ankle = 0.5f * (ankles[0].y + ankles[1].y);
+    m_hipCentre = (hips[0] + hips[1]) * 0.5f;
+    m_scale = (m_thigh + m_shin) / SkateLeg();
+    m_ok = m_scale > 0.1f;
+    return m_ok;
+}
+
+void Rig::PoseBones(const Pose& pose, f32 deck, Mtx* out) const {
+    const V3* j = pose.joint;
+    const f32 lift = deck + m_ankle - m_scale * kSkateAnkle;
+    const auto place = [&](V3 p) { return p * m_scale + kUp * lift; };
+
+    const M3 pelvis = FrameOf(j[kLeftUpLeg] - j[kRightUpLeg], j[kSpine] - j[kHips]);
+    const M3 torso = FrameOf(j[kLeftArm] - j[kRightArm], j[kNeck] - j[kSpine]);
+    const M3 head = FrameOf(j[kHead] - j[kNeck], pose.headLeft);
+    // The plane a knee or elbow bends in; `straight` decides when the limb is stretched.
+    const auto bend = [](V3 upper, V3 lower, V3 straight) {
+        return Cross(upper, lower) + straight * (0.2f * Length(upper) * Length(lower));
+    };
+    V3 kneeNormal[2], elbowNormal[2];
+    for (int s = 0; s < 2; ++s) {
+        const int leg = s ? kRightUpLeg : kLeftUpLeg, arm = s ? kRightArm : kLeftArm;
+        const V3 thigh = j[leg + 1] - j[leg], upper = j[arm + 1] - j[arm];
+        kneeNormal[s] = bend(thigh, j[leg + 2] - j[leg + 1], Unit(Cross(pelvis.z, thigh), pelvis.x));
+        elbowNormal[s] = bend(upper, j[arm + 2] - j[arm + 1], Unit(Cross(upper, torso.z), kUp));
+    }
+
+    static M3 rotation[kMaxBones];
+    static V3 position[kMaxBones];
+    M3 shin[2] = {};
+    for (u32 i = 0; i < m_count; ++i) {
+        const Bone& b = m_bones[i];
+        const int s = b.side, leg = s ? kRightUpLeg : kLeftUpLeg, arm = s ? kRightArm : kLeftArm;
+        if (b.role == kPelvis) {
+            rotation[i] = pelvis * b.follow;
+            position[i] = place(j[kHips]) + rotation[i] * (Transpose(b.rotation) * (b.position - m_hipCentre));
+            continue;
+        }
+        position[i] = b.parent >= 0 ? position[b.parent] + rotation[b.parent] * b.localOffset : b.position;
+        switch (b.role) {
+        case kTorso: rotation[i] = torso * b.follow; break;
+        case kHeadRole: rotation[i] = head * b.follow; break;
+        case kUpperArm: rotation[i] = FrameOf(j[arm + 1] - j[arm], elbowNormal[s]) * b.follow; break;
+        case kForearm: rotation[i] = FrameOf(j[arm + 2] - j[arm + 1], elbowNormal[s]) * b.follow; break;
+        case kSole: rotation[i] = FrameOf(j[leg + 3] - j[leg + 2], j[leg + 1] - j[leg + 2]) * b.follow; break;
+        case kThigh: {
+            // Two bones to Skate's ankle; the game character keeps its own leg length.
+            const V3 to = place(j[leg + 2]) - position[i];
+            const f32 l1 = m_thigh, l2 = m_shin;
+            const f32 distance = Clamp(Length(to), Abs(l1 - l2) + 1e-3f, l1 + l2 - 1e-3f);
+            const V3 along = Unit(to, {0, -1, 0});
+            const V3 across = Unit(Cross(along, kneeNormal[s]), pelvis.z);
+            const f32 a = (l1 * l1 - l2 * l2 + distance * distance) / (2 * distance);
+            const V3 kneeAt = along * a + across * Sqrt(l1 * l1 - a * a);
+            rotation[i] = FrameOf(kneeAt, kneeNormal[s]) * b.follow;
+            shin[s] = FrameOf(along * distance - kneeAt, kneeNormal[s]);
+            break;
+        }
+        case kShin: rotation[i] = shin[s] * b.follow; break;
+        default: rotation[i] = b.parent >= 0 ? rotation[b.parent] * b.localRotation : b.rotation; break;
+        }
+    }
+    for (u32 i = 0; i < m_count; ++i) {
+        out[i] = MakeMtx(rotation[i], position[i]);
+    }
+}
+
+void Rig::AnimateHead(const Mtx* world, Mtx* placed) const {
+    const Mtx& h = world[m_bones[m_head].matrixId];
+    const V3 x = h.Column(0), y = h.Column(1), z = h.Column(2);
+    const f32 det = Dot(x, Cross(y, z));
+    if (!(Abs(det) > 1e-6f)) {
+        return;
+    }
+    const f32 k = 1.0f / det;
+    const M3 back = Transpose({Cross(y, z) * k, Cross(z, x) * k, Cross(x, y) * k});
+    const Mtx toPose = placed[m_head] * MakeMtx(back, back * h.Column(3) * -1.0f);
+    for (u32 i = 0; i < m_count; ++i) {
+        if (m_bones[i].onHead) {
+            placed[i] = toPose * world[m_bones[i].matrixId];
+        }
+    }
+}

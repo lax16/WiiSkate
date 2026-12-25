@@ -1,0 +1,74 @@
+# WiiSkate for Riivolution
+
+A patch for the original Mario Kart Wii (PAL, RMCP01) that turns the Standard Karts into a skateboard,
+with the tricks, animations and scoring of Skate 3. It runs in Dolphin; on a real Wii it is untested.
+
+The patch contains no Skate 3 data. You make the animations (`clips.bin`) yourself, from your own
+Skate 3 disc image. **Do not share that file.**
+
+## Install
+
+You need Mario Kart Wii (PAL) and an Xbox 360 disc image of Skate 3 (tested: the USA/Europe version).
+
+1. Download this repository.
+2. Make the animations; this takes about 15 seconds:
+   - **Linux**: `prebuilt/wiiskate-recorder-linux "Skate 3.iso"` (first `chmod +x` it if needed; needs glibc 2.35 or newer)
+   - **Windows** (not tested yet): drop the disc image onto `prebuilt/wiiskate-recorder.exe`
+
+   The result is `prebuilt/sd/wiiskate/clips.bin`.
+3. Copy the contents of `prebuilt/sd`:
+   - **Dolphin**: into `Load/Riivolution` in Dolphin's user folder. Then right-click the game >
+     *Start with Riivolution Patches* and enable *Skateboard*.
+   - **Wii**: to the root of the SD card. Then enable *Skateboard* in Riivolution.
+
+If the vehicle menu shows normal karts, `clips.bin` is missing or from another version of the patch.
+
+## Play
+
+Pick the *Skateboard* (Standard Kart S, M or L) in a Grand Prix or VS race, with a GameCube
+controller. 1 to 4 players.
+
+| Move | Input |
+|---|---|
+| Ollie, kickflip, heelflip | C-stick down, then up / up-right / up-left |
+| Other flips and shuvits | the same stick movements as in Skate 3 |
+| Nollie versions | start with the C-stick up |
+| Double kickflip, heelflip | keep the C-stick where the flick ended |
+| 180 | hold the control stick fully left or right in the air |
+| Grabs | in the air: hold R and move the C-stick |
+| Manual, nose manual | hold the C-stick halfway down / up |
+| Drift | R as usual; the rider grabs the board |
+
+## Build it yourself
+
+Clone with the Skate engine, a submodule: `git clone --recurse-submodules <this repository>`
+
+**The patch** needs Python 3, clang and ld.lld (LLVM with the PowerPC target; built with LLVM 19). It
+needs neither game. The result goes to `prebuilt/sd`:
+
+```sh
+./build.sh
+```
+
+**The recorder** needs [Rust](https://rustup.rs) and a C compiler (built with Rust 1.100):
+
+```sh
+cd recorder
+cargo run --release -- "/path/to/Skate 3.iso" ../prebuilt/sd/wiiskate/clips.bin
+```
+
+`recorder/build-release.sh` makes the two programs in `prebuilt/`.
+
+| Folder | Contents |
+|---|---|
+| `patch/` | the patch: PowerPC C++, loaded into the game's memory |
+| `recorder/` | reads the disc image, lets the Skate engine do every trick and records it |
+| `skate-3-rust-engine/` | submodule: [the Skate 3 engine](https://github.com/SK8-ENGINE/skate-3-rust-engine), unmodified |
+| `prebuilt/` | the compiled patch and recorder |
+
+Comments that mention the "PC version" refer to the WiiSkate project, where this patch comes from.
+
+## Licence
+
+GPL-3.0 (see `LICENSE`), like the Skate engine. This repository contains no code or data from
+Nintendo or EA. Mario Kart Wii and Skate 3 belong to their owners.

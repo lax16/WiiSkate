@@ -1,0 +1,26 @@
+[package]
+name = "wiiskate-sim"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+description = "Headless Skate 3 simulation: skate-game's physics/graph/camera sources compiled without Bevy"
+
+[lib]
+name = "skate_sim"
+# The mirrored skate-game sources carry their own #[cfg(test)] modules, which are not
+# mirrored; the sim is tested through tests/*.rs.
+test = false
+doctest = false
+
+[dependencies]
+skate-core = { path = "../../skate-3-rust-engine/crates/skate-core" }
+skate-data = { path = "../../skate-3-rust-engine/crates/skate-data" }
+skate-dynamics = { path = "../../skate-3-rust-engine/crates/skate-dynamics" }
+skate-net = { path = "../../skate-3-rust-engine/crates/skate-net" }
+skate_mods = { package = "wiiskate-skate-mods-shim", path = "../skate-mods-shim" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+half = "=2.7.1"
+# skate-game's sources name `bevy`; this stand-in supplies the few non-ECS items they use.
+bevy = { package = "wiiskate-bevy-shim", path = "../bevy-shim" }

@@ -1,0 +1,49 @@
+#pragma once
+#include "score.h"
+
+#ifdef WIISKATE_LOG
+#include "game.h"
+#define LOG(...) OSReport("[skate] " __VA_ARGS__)
+#else
+#define LOG(...) static_cast<void>(0)
+#endif
+
+constexpr u32 kMaxPlayers = 4;
+
+// A local player on a skateboard. The game drives the kart; this adds pose, tricks and hops.
+struct Skater {
+    void* kart;       // Kart::Link; null = not in this race
+    bool skating;     // otherwise a normal kart
+    Pose pose;        // of this frame
+    V3 right, up, forward, position; // the kart, after its collisions
+    bool standing;    // on the grid
+    f32 tilted;       // 0-1: the wheels stay on the road although the board tilts (manuals)
+    f32 leaning;      // 0-1: the deck leans on its trucks, the wheels stay flat (drifts)
+    Score score;
+};
+Skater& SkaterOf(u32 player);
+
+// Standard Kart S / M / L in an offline Grand Prix or VS race.
+bool WantsSkateboard(u32 player);
+
+// models.cpp: the race's models are gone or new.
+void ForgetModels();
+// The board's wheels on the road, game units from the kart's origin; false until it was drawn.
+struct BoardWheels {
+    f32 halfTrack;   // sideways, to the middle of a wheel
+    f32 rear, front; // forward
+    f32 tail;        // forward: the rear end of the deck
+    f32 height;      // of the deck's top above the road
+};
+bool BoardWheelsOf(u32 player, BoardWheels& out);
+
+// menu.cpp: the skateboard in the vehicle menu. False: not one of its models.
+struct ScnMdl;
+bool PlaceMenuModel(ScnMdl* mdl);
+
+// hud.cpp: the race's HUD is gone.
+void ForgetHud();
+
+// pad.cpp: the GameCube controller as the game read it last; null when none is there.
+struct PADStatus;
+const PADStatus* PadOf(u32 player);
