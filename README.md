@@ -1,7 +1,9 @@
 # WiiSkate for Riivolution
 
 A patch for the original Mario Kart Wii (PAL, RMCP01) that turns the Standard Karts into a skateboard,
-with the tricks, animations and scoring of Skate 3. It runs in Dolphin; on a real Wii it is untested.
+with the tricks, animations and scoring of Skate 3.
+
+![WiiSkate demo](img/wiiskate.webp)
 
 The patch contains no Skate 3 data. You make the animations (`clips.bin`) yourself, from your own
 Skate 3 disc image. **Do not share that file.**
