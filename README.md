@@ -70,6 +70,12 @@ cargo run --release -- "/path/to/Skate 3.iso" ../prebuilt/sd/wiiskate/clips.bin
 
 Comments that mention the "PC version" refer to the WiiSkate project, where this patch comes from.
 
+## AI disclaimer
+
+This project was made with heavy use of AI. Most of the code, the analysis of the game's code and this
+documentation were written by Claude (Anthropic), directed and tested by a human. Expect mistakes and
+use it at your own risk.
+
 ## Licence
 
 GPL-3.0 (see `LICENSE`), like the Skate engine. This repository contains no code or data from
