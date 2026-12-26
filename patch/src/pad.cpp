@@ -1,41 +1,96 @@
-// The game reads all GameCube controllers with PADRead once a frame. Its own copy goes through
-// clamping, so the C-stick is taken here.
+// The controllers with two sticks. The game reads all GameCube controllers with PADRead once a frame;
+// its own copy goes through clamping, so the C-stick is taken here. A Classic Controller is read
+// from where the game keeps it and translated: the rest of the patch only knows PADStatus.
 #include "game.h"
 #include "hook.h"
+#include "math.h"
 #include "mdl.h"
 #include "skater.h"
 
 namespace {
 
 PADStatus g_pads[4];
+PADStatus g_classicPads[4]; // Classic Controllers, translated
 
-// Port of the controller bound to a local player: Racedata's controller channel -> holder; the
-// holder points to one of the four GCNControllers (or to another kind of controller).
-s32 PortOf(u32 player) {
+// Input::Manager has four WiiControllers (one per Wii Remote), then four GCNControllers.
+constexpr u32 kWiiControllers = 0x1720, kWiiController = 0x920;
+constexpr u32 kGcnControllers = 0x3BA0, kGcnController = 0xB0;
+static_assert(kWiiControllers + 4 * kWiiController == kGcnControllers);
+
+struct Bound {
+    s32 index;    // -1 = none
+    bool remote;  // a Wii Remote, with or without something plugged in
+};
+
+// The controller bound to a local player: Racedata's controller channel -> holder; the holder
+// points to one of the controllers above (or to another kind).
+Bound ControllerOf(u32 player) {
     if (!g_racedata || !g_input) {
-        return -1;
+        return {-1, false};
     }
     const u32 channel = g_racedata[0x28 + player * 0xF0 + 0x6];
     if (channel > 3) {
-        return -1;
+        return {-1, false};
     }
-    constexpr u32 kHolder = 236, kController = 176;
-    const u32 controllers = reinterpret_cast<u32>(g_input) + 0x3BA0;
+    constexpr u32 kHolder = 236;
+    const u32 manager = reinterpret_cast<u32>(g_input);
     const u32* holder = reinterpret_cast<const u32*>(g_input + 4 + channel * kHolder);
     for (u32 i = 0; i < kHolder / 4; ++i) {
-        const u32 offset = holder[i] - controllers;
-        if (offset < 4 * kController && offset % kController == 0) {
-            return static_cast<s32>(offset / kController);
+        const u32 gcn = holder[i] - (manager + kGcnControllers), wii = holder[i] - (manager + kWiiControllers);
+        if (gcn < 4 * kGcnController && gcn % kGcnController == 0) {
+            return {static_cast<s32>(gcn / kGcnController), false};
+        }
+        if (wii < 4 * kWiiController && wii % kWiiController == 0) {
+            return {static_cast<s32>(wii / kWiiController), true};
         }
     }
-    return -1;
+    return {-1, false};
+}
+
+// WiiController: connected +0x50, channel +0x8D4, kind +0x8D8 (0 = Wii Remote, 1 = Nunchuk,
+// 2 = Classic Controller). The sticks come from the driver, as for the game's own buttons: in the
+// KPADStatus at +0x90 they are already at the end two thirds of the way, too early for manuals.
+const PADStatus* ClassicPad(u32 index) {
+    const u8* controller = g_input + kWiiControllers + index * kWiiController;
+    if (!At<u8>(controller, 0x50) || At<s32>(controller, 0x8D8) != 2) {
+        return nullptr;
+    }
+    PADStatus& pad = g_classicPads[index];
+    WPADCLStatus status;
+    KPADGetUnifiedWpadStatus(At<s32>(controller, 0x8D4), &status, 1);
+    if (status.err != 0 || status.dev != 2 || status.format < 6 || status.format > 8) {
+        return &pad; // a report got lost: as in the last frame
+    }
+    // All the way over: 360 of 512 here (the game's own clamping ends at 308), 95 on a GameCube stick.
+    const auto stick = [](s16 value) {
+        return static_cast<s8>(Clamp(static_cast<f32>(value) * (95.0f / 360.0f), -127.0f, 127.0f));
+    };
+    pad = {};
+    pad.stickX = stick(status.leftX);
+    pad.stickY = stick(status.leftY);
+    pad.substickX = stick(status.rightX);
+    pad.substickY = stick(status.rightY);
+    if (status.buttons & CLASSIC_BUTTON_A) {
+        pad.button |= PAD_BUTTON_A;
+    }
+    // The game drifts with either, and takes the analog trigger from 150 on.
+    if ((status.buttons & (CLASSIC_BUTTON_B | CLASSIC_TRIGGER_R)) || status.triggerR >= 150) {
+        pad.button |= PAD_TRIGGER_R;
+    }
+    return &pad;
 }
 
 } // namespace
 
 const PADStatus* PadOf(u32 player) {
-    const s32 port = PortOf(player);
-    return port >= 0 && g_pads[port].err == 0 ? &g_pads[port] : nullptr;
+    const Bound bound = ControllerOf(player);
+    if (bound.index < 0) {
+        return nullptr;
+    }
+    if (bound.remote) {
+        return ClassicPad(static_cast<u32>(bound.index));
+    }
+    return g_pads[bound.index].err == 0 ? &g_pads[bound.index] : nullptr;
 }
 
 #ifdef WIISKATE_SCRIPT

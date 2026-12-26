@@ -4,6 +4,7 @@ DVDConvertPathToEntrynum = 0x8015DF4C;
 DVDFastOpen = 0x8015E254;
 DVDClose = 0x8015E568;
 DVDReadPrio = 0x8015E834;
+KPADGetUnifiedWpadStatus = 0x8019812C;
 DCFlushRange = 0x801A162C;
 ICInvalidateRange = 0x801A1710;
 OSReport = 0x801A25D0;

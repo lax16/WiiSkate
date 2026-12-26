@@ -44,6 +44,7 @@ bool PlaceMenuModel(ScnMdl* mdl);
 // hud.cpp: the race's HUD is gone.
 void ForgetHud();
 
-// pad.cpp: the GameCube controller as the game read it last; null when none is there.
+// pad.cpp: the player's GameCube or Classic Controller as the game read it last (of the latter only
+// the sticks, A and R); null when they have neither.
 struct PADStatus;
 const PADStatus* PadOf(u32 player);

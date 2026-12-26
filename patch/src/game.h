@@ -39,6 +39,21 @@ enum : u16 { PAD_BUTTON_LEFT = 1, PAD_BUTTON_RIGHT = 2, PAD_BUTTON_DOWN = 4, PAD
              PAD_TRIGGER_R = 0x20, PAD_TRIGGER_L = 0x40, PAD_BUTTON_A = 0x100, PAD_BUTTON_B = 0x200,
              PAD_BUTTON_X = 0x400, PAD_BUTTON_Y = 0x800, PAD_BUTTON_START = 0x1000 };
 
+// What the Wii Remote driver reports with a Classic Controller plugged in; sticks have y up.
+struct WPADCLStatus {
+    u8 remote[0x28];
+    u8 dev;          // +0x28: 2 = Classic Controller
+    s8 err;          // +0x29: 0 = fine
+    u16 buttons;     // +0x2A
+    s16 leftX, leftY, rightX, rightY; // +0x2C, 10 bits
+    u8 triggerL, triggerR;            // +0x34
+    u8 format;       // +0x36: 6 to 8 have the Classic Controller's part
+    u8 pad;
+};
+static_assert(sizeof(WPADCLStatus) == 0x38);
+enum : u16 { CLASSIC_BUTTON_A = 0x10, CLASSIC_BUTTON_B = 0x40, CLASSIC_TRIGGER_R = 0x200 };
+extern "C" void KPADGetUnifiedWpadStatus(s32 channel, WPADCLStatus* to, u32 count); // the latest first
+
 extern "C" {
 // Every object of a kart (Kart::Link and what derives from it) starts with the pointer to its parts.
 void KartLink_SetDamageType(void* link, s32 type); // 0 = as a banana does
