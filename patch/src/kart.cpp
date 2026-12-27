@@ -153,8 +153,9 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
         x *= 1 / length, y *= 1 / length;
     }
     const s32 found = flick.Update(x, y);
-    const bool canTrick = move != Move::Trick || frame > ClipOf(clip).landing + 6;
-    if (found >= 0) {
+    const bool canTrick = move != Move::Trick || frame >= ClipOf(clip).landing;
+    // A flick during a jump must not interrupt a spin or the manual setup.
+    if (found >= 0 && (canTrick || frame < 6)) {
         const ClipId id = kFlick + (mirrored ? kMirroredTrick[found] : static_cast<u32>(found));
         if (canTrick) {
             if (move == Move::Manual) {
@@ -176,12 +177,19 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
     if (move == Move::Trick) {
         InTheAir(pad, x, y, player);
     }
+    // Count the hold in the air, but finish and score the trick before switching.
+    const bool wound = length > (move == Move::Crouch ? 0.6f : 0.85f);
+    const bool manual = length > (move == Move::Manual ? 0.2f : 0.3f) && !wound && Abs(x) < 0.4f;
+    // A flick crosses the outer rim and centre. Keep the manual pose and
+    // combo for up to four frames while waiting for the gesture to finish.
+    if (move == Move::Manual && !manual && usable && lastAirtime <= 5 && halfway > 1) {
+        --halfway;
+        return;
+    }
+    halfway = manual ? (move == Move::Manual ? 5 : halfway + 1) : 0;
     if (!canTrick) {
         return;
     }
-    const bool wound = length > (move == Move::Crouch ? 0.6f : 0.85f);
-    const bool manual = length > (move == Move::Manual ? 0.2f : 0.3f) && !wound && Abs(x) < 0.4f;
-    halfway = manual ? halfway + 1 : 0;
     if (wound) {
         sinceWound = 0;
         const ClipId id = y > 0.15f ? kCrouchForward : kCrouch;
@@ -195,8 +203,8 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
         }
     } else if (++sinceWound > 10 && move == Move::Crouch && !manual) {
         Show(Move::Ride, kRide, 14);
-    } else if (halfway >= 10 && move != Move::Manual && lastAirtime == 0 && RaceStage() >= 2) {
-        Show(Move::Manual, y > 0 ? kNoseManual : kManual, 10);
+    } else if (halfway >= 5 && move != Move::Manual && lastAirtime == 0 && RaceStage() >= 2) {
+        Show(Move::Manual, y > 0 ? kNoseManual : kManual, 6);
         LOG("P%u manual\n", player + 1);
     } else if (move == Move::Manual && (!manual || lastAirtime > 5)) {
         score.Land();
@@ -465,9 +473,19 @@ HOOK(0x8057AB68, void, VehicleSpeed, (void* self)) {
         return;
     }
     const f32 stock = g_coastFactor;
+    // Supply gas just for this speed calculation. Never overwrite brake input
+    // or restore unrelated bits that the game changed during the call.
+    const Rider& r = g_riders[player];
+    u8* state = StateOf(self);
+    u32& flags = At(state, 4);
+    constexpr u32 gas = 1, brake = 2;
+    const bool assist = r.kart == self && r.move == Move::Manual && !r.damaged && !r.slipPending &&
+                        RaceStage() == 2 && !Respawning(state) && !At(state, 0x1C) && !(flags & (gas | brake));
+    if (assist) flags |= gas;
     g_coastFactor = 1.0f - (1.0f - stock) * kRollingResistance;
     asm volatile("" ::: "memory");
     VehicleSpeed_original(self);
+    if (assist) flags &= ~gas;
     g_coastFactor = stock;
 }
 

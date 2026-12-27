@@ -41,9 +41,15 @@ stick and the control stick the left one; grabs and drifts work with B as well a
 | Nollie versions | start with the C-stick up |
 | Double kickflip, heelflip | keep the C-stick where the flick ended |
 | 180 | hold the control stick fully left or right in the air |
-| Grabs | in the air: hold R and move the C-stick |
-| Manual, nose manual | hold the C-stick halfway down / up |
+| Grabs | in the air: hold R and move the C-stick. GameCube accepts analog R from 150/255 or the digital click |
+| Manual, nose manual | hold the C-stick halfway down / up. You can start the hold in the air and land into a manual. Flick again for the next trick |
 | Drift | R as usual; the rider grabs the board |
+
+WiiSkate scales the GameCube C-stick to full travel at radius 80. The main stick,
+the game's own inputs and Classic Controller calibration are unchanged.
+
+During a grounded manual or nose manual the board accelerates automatically.
+You can release A to keep your thumb on the right stick. Braking takes priority.
 
 ## Build it yourself
 

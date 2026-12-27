@@ -2,6 +2,7 @@
 // its own copy goes through clamping, so the C-stick is taken here. A Classic Controller is read
 // from where the game keeps it and translated: the rest of the patch only knows PADStatus.
 #include "game.h"
+#include "gamecube.h"
 #include "hook.h"
 #include "math.h"
 #include "mdl.h"
@@ -242,6 +243,7 @@ HOOK(0x801AF44C, u32, ReadPads, (PADStatus* pads)) {
 #endif
     for (int i = 0; i < 4; ++i) {
         g_pads[i] = pads[i];
+        NormalizeGameCube(g_pads[i]);
     }
     return result;
 }
