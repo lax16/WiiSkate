@@ -1,6 +1,6 @@
 #pragma once
 // Functions of the game used by the patch. Addresses (PAL) are in game.ld.
-#include "types.h"
+#include "math.h"
 
 struct Heap {
     struct Table {
@@ -59,10 +59,17 @@ extern "C" {
 // Every object of a kart (Kart::Link and what derives from it) starts with the pointer to its parts.
 void KartLink_SetDamageType(void* link, s32 type); // 0 = as a banana does
 void* KartLink_GetTrick(void* link);
+// nw4r::g3d::ScnObj::SetMtx: 0 = its place in the world.
+s32 ScnObj_SetMtx(void* self, u32 which, const Mtx* to);
 // nw4r::g3d::ResShp::Init: writes the addresses of its vertex arrays into an object's setup display list.
 void ResShp_Init(void* const* object);
 extern u8* g_racedata;    // Racedata*
 extern u8* g_raceManager; // RaceManager*
+// The road and everything else that is solid: is there something of these kinds (one bit each) in the
+// sphere? `from`: where it was before, or g_nowhere.
+bool CourseMgr_IsColliding(void* self, f32 radius, const V3* at, const V3* from, u32 kinds, void* info, u32* found, u32 time);
+extern void* g_courseMgr; // CourseMgr*
+extern const V3 g_nowhere;
 extern u8* g_input;       // Input::Manager*
 extern u8* g_sectionManager;
 extern f32 g_coastFactor; // speed kept per frame without A or B (0.98)

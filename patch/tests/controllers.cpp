@@ -19,6 +19,8 @@ static u32 ReadPads_original(PADStatus*) { return 123; }
 #undef HOOK
 #define HOOK(addr, result, name, args) result name args
 #include "../src/pad.cpp"
+static Skater skaters[4];
+Skater& SkaterOf(u32 player) { return skaters[player]; }
 #include "patterns.h"
 
 static void bindPlayer(u32 player, bool classic, u32 port) {
@@ -107,6 +109,20 @@ int main() {
     for (u32 i = 0; i < 4; ++i) {
         testPair(i, 1);
         testPair(i, 32);
+    }
+    // The game does not see the Coffin's X, the patch does; a normal kart keeps it.
+    for (int skating = 0; skating < 2; ++skating) {
+        bindPlayer(0, false, 2);
+        skaters[0].skating = skating;
+        ports[2] = {};
+        ports[2].button = PAD_BUTTON_X | PAD_TRIGGER_L | PAD_TRIGGER_R;
+        ReadPads(ports);
+        assert(!(ports[2].button & PAD_BUTTON_X) == skating && (PadOf(0)->button & PAD_BUTTON_X));
+        ports[2].button = PAD_BUTTON_X | PAD_TRIGGER_L;
+        ReadPads(ports);
+        assert(ports[2].button & PAD_BUTTON_X);
+        skaters[0].skating = false;
+        ports[2] = {};
     }
     for (int swap = 0; swap < 2; ++swap) {
         for (int i = 0; i < 4; ++i) bindPlayer(i, (i % 2) != swap, i / 2);

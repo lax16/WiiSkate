@@ -6,6 +6,15 @@ constexpr f32 kBoardTop = 0.015f;
 constexpr f32 kBoardTopToGround = 0.102f;
 constexpr f32 kBoardSize = 2.5f; // drawn this much larger, or it would be thinner than a pixel
 
+// Game units per metre of the board, for a character of so many (Rig::Scale: 20 Baby Mario, 47 Mario,
+// 72 Bowser, 106 Rosalina). Boards do not differ as much as legs do: between Mario's and x1.4 or x0.7.
+inline f32 BoardScale(f32 character) {
+    constexpr f32 kMario = 47.4f, kMarioBoard = 1.1f * kMario;
+    const f32 fourth = Sqrt(Sqrt(character / kMario));
+    return kMarioBoard * fourth * Sqrt(fourth); // to the power of 3/8
+}
+constexpr f32 kBoardHalfWidth = 0.105f, kBoardThick = 0.012f; // before kBoardSize
+
 struct BoardModel {
     bool ok;
     bool skinned; // the board went into a skinned object (PlaceBoard)
@@ -15,7 +24,11 @@ struct BoardModel {
 // Doing it again gives the same result.
 BoardModel MakeBoard(Mdl0* body, f32 scale);
 
-// The same for the vehicle menu, whose karts are one model with the tires (so the board brings its
+// The kart's shadow is a solid of its shape that reaches through the road; it is drawn where the two meet.
+// This makes it the outline of the board: around the origin, from 0 down to -1.
+bool MakeShadow(Mdl0* shadow, f32 scale);
+
+// MakeBoard for the vehicle menu, whose karts are one model with the tires (so the board brings its
 // own wheels) and must come back: the model is pointed at buffers in here and keeps its own data.
 class MenuBoard {
 public:

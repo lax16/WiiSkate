@@ -35,9 +35,12 @@ The table names the GameCube controller's sticks. On the Classic Controller the 
 stick and the control stick the left one; grabs and drifts work with B as well as R, and ZL as well
 as L, as in the game. For Christ Air either B or Y is the B button; X is X for Coffin. The grab animations also play when the
 kart leaves a ramp; the game's own D-pad trick then shows the matching grab instead of the hidden kart
-animation. A held grab keeps looping its animation until the trigger is released; grabbing also stretches
-that ollie's air time so the longer grabs, especially Christ Air, can finish. After an ollie, Christ Air
-ends by itself just before the landing.
+animation. A held grab keeps looping its animation until the trigger is released or the kart lands; it does
+not change how long or how high the kart flies. Christ Air ends by itself just before the
+landing, wherever the ground is, to be back on the board in time.
+
+Tricks, grabs, manuals and the Coffin also work on the grid, before and during the countdown. The kart stays
+where it is, jumps lower than in the race, and nobody spins out there.
 
 | Move | Input |
 |---|---|
@@ -46,9 +49,9 @@ ends by itself just before the landing.
 | Nollie versions | start with the C-stick up |
 | Double kickflip, heelflip | keep the C-stick where the flick ended |
 | 180 | hold the control stick fully left or right in the air |
-| Grabs, right hand | in the air: hold R and move the C-stick (up: Melon, right: Method, left: Cross Bone, down: BS Tweak) |
-| Grabs, left hand | in the air: hold L and move the C-stick (up: Nosebone, right: Tuck Knee, left: Stiffy, down: Tailbone) |
-| Double Grab, Coffin | in the air: hold both triggers; add A and X for Coffin |
+| Grabs | in the air: hold R and move the C-stick (up: Melon, right: Method, left: Cross Bone, down: BS Tweak) |
+| Double Grab | in the air: hold both triggers |
+| Coffin | in the air or on the ground: hold both triggers and press A and X. Keep the triggers held to ride on lying on the board; let go to get up, or flick for a trick |
 | Christ Air | in the air: hold R and B; in the other stance (after a 180) L and B |
 | Manual, nose manual | hold the C-stick halfway down / up. You can start the hold in the air and land into a manual. Flick again for the next trick |
 | Drift | R as usual; the rider grabs the board |
@@ -59,6 +62,15 @@ the game's own inputs and Classic Controller calibration are unchanged.
 
 During a grounded manual or nose manual the board accelerates automatically.
 You can release A to keep your thumb on the right stick. Braking takes priority.
+There are no tricks during a Bullet Bill.
+A Coffin also drives by itself, and there the brake does nothing: get up first.
+
+For lines, hold the stick halfway before you land: the board comes down on two wheels. Pull the stick
+back and flick straight out of the manual; it goes on until the pop. A flick just before a landing is
+done right after it.
+
+The score counter adds up a whole line: tricks, manuals and Coffins without a break in between. It keeps
+counting while you hold a manual and starts again after rolling for about a second.
 
 ## Build it yourself
 
