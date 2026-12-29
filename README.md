@@ -36,8 +36,11 @@ stick and the control stick the left one; grabs and drifts work with B as well a
 as L, as in the game. For Christ Air either B or Y is the B button; X is X for Coffin. The grab animations also play when the
 kart leaves a ramp; the game's own D-pad trick then shows the matching grab instead of the hidden kart
 animation. A held grab keeps looping its animation until the trigger is released or the kart lands; it does
-not change how long or how high the kart flies. After an ollie, Christ Air ends by itself just before the
-landing.
+not change how long or how high the kart flies. Christ Air ends by itself just before the
+landing, wherever the ground is, to be back on the board in time.
+
+Tricks, grabs, manuals and the Coffin also work on the grid, before and during the countdown. The kart stays
+where it is, jumps lower than in the race, and nobody spins out there.
 
 | Move | Input |
 |---|---|

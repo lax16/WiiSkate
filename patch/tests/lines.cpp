@@ -3,7 +3,8 @@
 
 constexpr u16 kLR = PAD_TRIGGER_L | PAD_TRIGGER_R, kChord = kLR | PAD_BUTTON_A | PAD_BUTTON_X;
 static Rider& r = g_riders[0];
-static f32 y, vy, ground;
+static f32 y, vy, z, speed;
+static bool down;
 
 static void Reset() {
     r = {};
@@ -11,7 +12,8 @@ static void Reset() {
     r.skating = true;
     r.clip = kRide;
     pad = {};
-    y = vy = ground = 0;
+    y = vy = ground = z = speed = slope = 0;
+    down = true;
     At(state,0x1c) = 0;
 }
 // One frame as the game does it: gravity and the input flags are new every time.
@@ -20,14 +22,19 @@ static void Frame(u16 buttons = 0, int cx = 0, int cy = 0) {
     pad.substickX = cx, pad.substickY = cy;
     At(state,4) = (buttons & PAD_BUTTON_A ? 1 : 0) | (buttons & (PAD_TRIGGER_R | PAD_BUTTON_B) ? 2 : 0) |
                   (buttons & PAD_TRIGGER_R ? 4 : 0);
-    if (y > ground) ++At(state,0x1c);
+    z += speed;
+    const f32 road = ground + slope * z;
+    if (down && vy <= 0 && y - road < 40) y = road; // rolls down a slope
+    At<V3>(physics,0x68) = {0,y,z};
+    if (y > road + 0.01f) ++At(state,0x1c);
     else At(state,0x1c) = 0;
     At<f32>(physics,0x148) = -1.3f;
     At<f32>(physics,0x78) = vy;
     MovementUpdate(linkData);
     vy = At<f32>(physics,0x78) + At<f32>(physics,0x148);
     y += vy;
-    if (y <= ground) y = ground, vy = 0;
+    down = y <= road + 0.01f;
+    if (down) y = road, vy = 0;
 }
 static void Ollie() {
     for (int i = 0; i < 20; ++i) Frame(0,0,-95);
@@ -175,6 +182,89 @@ static void Counter() {
     assert(r.score.points < 40);
 }
 
+// Christ Air lasts until just before the landing, wherever that is, and is back on the board then.
+static void ChristAir() {
+    constexpr u16 kChrist = PAD_TRIGGER_R | PAD_BUTTON_B;
+    const struct { const char* name; f32 ground, slope; } roads[] = {{"flat",0,0}, {"downhill",0,-0.15f},
+        {"steep downhill",0,-0.4f}, {"uphill",0,0.1f}, {"ledge",-1500,0}, {"deep",-4000,0}};
+    for (const auto& road : roads)
+        for (int slip = 0; slip < 3; ++slip) { // held, B or the trigger up for some frames, the other trigger too
+            Reset();
+            speed = 80;
+            slope = road.slope;
+            Ollie();
+            while (!Airborne()) Frame();
+            ground = road.ground;
+            int air = 0, held = 0, ended = -1, late = 0;
+            while (Airborne()) {
+                ++air;
+                u16 b = kChrist;
+                if (slip == 1 && air % 7 < 3) b = air & 8 ? PAD_TRIGGER_R : PAD_BUTTON_B;
+                if (slip == 2 && air > 15) b |= PAD_TRIGGER_L;
+                Frame(b);
+                const bool on = r.grab == kChristAir && r.grabHeld && !r.grabEnding;
+                held += on;
+                if (ended < 0 && held && !on) ended = air;
+                late += ended >= 0 && on;
+                assert(air < 400);
+            }
+            if (!slip) printf("Christ Air, %s: in the air for %d frames, held for %d, over %d before the landing\n",
+                              road.name, air, held, air - ended);
+            assert(held && !late && ended > 0 && air - ended <= int(kChristOut) + 5 && air - ended >= 6);
+            assert(!r.slipPending);
+        }
+    // Let go of high up and taken again.
+    Reset();
+    Ollie();
+    while (!Airborne()) Frame();
+    ground = -4000;
+    for (int i = 0; i < 25; ++i) Frame(kChrist);
+    assert(r.grabHeld);
+    for (int i = 0; i < 10; ++i) Frame();
+    assert(r.grabEnding);
+    Frame(kChrist);
+    assert(r.grabHeld && !r.grabEnding && r.grab == kChristAir);
+}
+
+// Everything works on the grid as well, without damage; the ground is measured when the kart stands still.
+static void BeforeTheStart() {
+    for (int stage = 0; stage < 2; ++stage) {
+        At(race,0x28) = stage;
+        const Hop plain = Jump(0,0,0,0);
+        assert(plain.top > 180 && plain.top < 220 && plain.frames > 38);
+        alignas(4) static u8 camera[0x100];
+        Reset();
+        Ollie();
+        for (int i = 0; i < 60; ++i) { // the camera stays where it is
+            Frame();
+            At<V3>(physics,0x68).y = y;
+            KartPass1(linkData);
+            CameraUpdate(camera, 0);
+            assert(Abs(seen) < 6 && At<f32>(physics,0x6C) == y);
+        }
+        assert(Jump(PAD_TRIGGER_R,0,95,3).grabbed && Jump(kChord,0,0,3).grabbed && Jump(PAD_TRIGGER_R | PAD_BUTTON_B,0,0,3).grabbed);
+        KartPass1(linkData);
+        assert(!r.standing);
+        for (int i = 0; i < 100; ++i) Frame();
+        KartPass1(linkData);
+        assert(r.standing && r.move == Move::Ride);
+        for (int i = 0; i < 40; ++i) Frame(0,0,-47);
+        assert(r.move == Move::Manual);
+        At(state,4) = 0;
+        VehicleSpeed(linkData);
+        assert(!(observed & 1)); // no driving off
+        for (int i = 0; i < 40; ++i) Frame();
+        for (int i = 0; i < 40; ++i) Frame(kChord);
+        assert(r.move == Move::Coffin && (moved & 0x87) == 7); // the input as the game made it
+        At(race,0x28) = 2; // GO
+        Frame(kChord);
+        assert(r.move == Move::Coffin && (moved & 0x87) == 1);
+        Reset();
+        At(race,0x28) = stage;
+    }
+    At(race,0x28) = 2;
+}
+
 // The left trigger alone is no grab.
 static void NoLeftGrabs() {
     const int sticks[4][2] = {{0,95}, {95,0}, {0,-95}, {-95,0}};
@@ -288,5 +378,7 @@ int main() {
     Counter();
     NoLeftGrabs();
     Bullet();
-    puts("Falling with grabs, Coffin rides, lines, landings, the counter and Bullet Bills passed");
+    ChristAir();
+    BeforeTheStart();
+    puts("Falling with grabs, Christ Air, the grid, Coffin rides, lines, landings, the counter and Bullet Bills passed");
 }

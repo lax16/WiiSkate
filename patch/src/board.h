@@ -24,7 +24,11 @@ struct BoardModel {
 // Doing it again gives the same result.
 BoardModel MakeBoard(Mdl0* body, f32 scale);
 
-// The same for the vehicle menu, whose karts are one model with the tires (so the board brings its
+// The kart's shadow is a solid of its shape that reaches through the road; it is drawn where the two meet.
+// This makes it the outline of the board: around the origin, from 0 down to -1.
+bool MakeShadow(Mdl0* shadow, f32 scale);
+
+// MakeBoard for the vehicle menu, whose karts are one model with the tires (so the board brings its
 // own wheels) and must come back: the model is pointed at buffers in here and keeps its own data.
 class MenuBoard {
 public:

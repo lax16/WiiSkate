@@ -103,6 +103,35 @@ void BuildMesh(f32 scale, bool wheels) {
     }
 }
 
+void BuildShadow(f32 scale) {
+    Mesh& m = g_mesh;
+    m.positions = m.quads = 0;
+    constexpr f32 kEnd = 0.40f - kBoardHalfWidth;
+    constexpr f32 kRound[3][2] = {{0.97815f, 0.20791f}, {0.70711f, 0.70711f}, {0.25882f, 0.96593f}}; // as the deck
+    constexpr f32 kRim = 0.045f; // it looks out from under the deck all around
+    constexpr int kStations = 6;
+    u8 corner[kStations][4]; // left top, right top, left bottom, right bottom
+    for (int i = 0; i < kStations; ++i) {
+        const f32* round = kRound[i < 3 ? i : 5 - i];
+        constexpr f32 kHalfWidth = kBoardHalfWidth + kRim;
+        const f32 z = (kEnd + kHalfWidth * round[0]) * (i < 3 ? -1.0f : 1.0f), w = kHalfWidth * round[1];
+        for (int k = 0; k < 4; ++k) {
+            const f32 size = kBoardSize * scale;
+            corner[i][k] = m.Add(V3{(k & 1 ? -w : w) * size, k & 2 ? -1.0f : 0.0f, z * size});
+        }
+    }
+    for (int i = 0; i + 1 < kStations; ++i) {
+        const u8 *a = corner[i], *b = corner[i + 1];
+        m.AddQuad(a[0], b[0], b[1], a[1], kGrip, {0, 1, 0});
+        m.AddQuad(a[2], b[2], b[3], a[3], kGrip, {0, -1, 0});
+        m.AddQuad(a[0], b[0], b[2], a[2], kGrip, {1, 0, 0});
+        m.AddQuad(a[1], b[1], b[3], a[3], kGrip, {-1, 0, 0});
+    }
+    const u8 *a = corner[0], *b = corner[kStations - 1];
+    m.AddQuad(a[0], a[1], a[3], a[2], kGrip, {0, 0, -1});
+    m.AddQuad(b[0], b[1], b[3], b[2], kGrip, {0, 0, 1});
+}
+
 // --- Vertex arrays ---
 
 const u8* ArrayById(const Mdl0* mdl, int section, s16 id) {
@@ -542,6 +571,15 @@ BoardModel Rebuild(Mdl0* body, MenuBoard* own) {
 BoardModel MakeBoard(Mdl0* body, f32 scale) {
     BuildMesh(scale, false);
     return Rebuild(body, nullptr);
+}
+
+bool MakeShadow(Mdl0* shadow, f32 scale) {
+    const Group* objects = shadow->Section(Mdl0::kObjects);
+    if (Count(objects) != 1) {
+        return false;
+    }
+    BuildShadow(scale); // the game draws it without regard to its bone
+    return Fill(shadow, static_cast<const u8*>(objects->Data(0)), nullptr);
 }
 
 u8* MenuBoard::Take(u32 size) {

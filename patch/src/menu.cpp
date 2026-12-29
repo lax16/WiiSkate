@@ -240,7 +240,7 @@ bool PlaceMenuModel(ScnMdl* mdl) {
         for (u32 i = 0; i < v.rig.Bones(); ++i) {
             bones[i] = ground * bones[i];
         }
-        v.rig.AnimateHead(mdl->World(), bones);
+        v.rig.AnimateLoose(mdl->World(), bones);
         for (u32 i = 0; i < v.rig.Bones(); ++i) {
             if (v.rig.Uses(i)) {
                 mdl->World()[v.rig.MatrixId(i)] = bones[i];

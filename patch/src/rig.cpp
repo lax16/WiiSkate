@@ -6,8 +6,16 @@
 namespace {
 
 constexpr V3 kLeft{1, 0, 0}, kUp{0, 1, 0}, kForward{0, 0, 1};
+constexpr f32 kPi = 3.14159265f;
 constexpr f32 kSkateAnkle = 0.125f; // Skate's ankle over the deck root, metres
 constexpr f32 kPalm = 0.12f;        // from the wrist on along the forearm, Skate metres
+
+bool StartsWith(const char* name, const char* start) {
+    while (*start && *name == *start) {
+        ++name, ++start;
+    }
+    return !*start;
+}
 
 } // namespace
 
@@ -49,6 +57,7 @@ bool Rig::Build(const Mdl0* model) {
     // Peach, Daisy and Rosalina have two skeletons in the menu: `skl_root`... in the biker suit and
     // `pcd_skl_root`... in the dress, which is the one shown on karts.
     m_prefixLength = 0;
+    m_tail = {};
     for (u32 i = 0; i < m_count && !m_prefixLength; ++i) {
         const char* name = group->Name(i);
         for (u32 n = 1; name[n - 1]; ++n) {
@@ -68,6 +77,10 @@ bool Rig::Build(const Mdl0* model) {
         b.parent = data->Parent() ? static_cast<s8>(data->Parent()->Index()) : -1;
         b.role = kRigid;
         b.side = 0;
+        const bool tail = HasPrefix(group->Name(i)) && StartsWith(group->Name(i) + m_prefixLength, "tail");
+        if (tail && m_tail.count < kMaxTail) {
+            m_tail.bone[m_tail.count++] = static_cast<u8>(data->Index());
+        }
         b.onHead = false;
         b.spare = !HasPrefix(group->Name(i));
         b.matrixId = static_cast<u16>(data->MatrixId());
@@ -139,6 +152,12 @@ bool Rig::Build(const Mdl0* model) {
             b.localOffset = back * (b.position - p.position);
             b.localRotation = back * b.rotation;
             b.onHead = b.role == kRigid && (b.parent == m_head || p.onHead);
+        }
+    }
+    for (u32 i = 0; i < m_tail.count; ++i) { // from the hips on, one after the other
+        const s32 parent = m_bones[m_tail.bone[i]].parent;
+        if (m_legless || parent < 0 || parent != (i ? static_cast<s32>(m_tail.bone[i - 1]) : Find("skl_root"))) {
+            m_tail.count = 0; // King Boo's is animated by the game
         }
     }
     if (m_legless) { // the middle of the body is where others have their hips
@@ -252,19 +271,69 @@ V3 Rig::Palm(const Pose& pose, f32 deck, int side) const {
     return elbow < 0 ? at : at + Unit(at - bones[elbow].Column(3), {0, -1, 0}) * (kPalm * m_scale);
 }
 
-void Rig::AnimateHead(const Mtx* world, Mtx* placed) const {
-    const Mtx& h = world[m_bones[m_head].matrixId];
-    const V3 x = h.Column(0), y = h.Column(1), z = h.Column(2);
-    const f32 det = Dot(x, Cross(y, z));
-    if (!(Abs(det) > 1e-6f)) {
+void Rig::AnimateLoose(const Mtx* world, Mtx* placed) {
+    for (u32 i = 0; i < m_count; ++i) { // parents come first
+        const Bone& b = m_bones[i];
+        if (!b.onHead) {
+            continue;
+        }
+        const Mtx& parent = world[m_bones[b.parent].matrixId];
+        const V3 x = parent.Column(0), y = parent.Column(1), z = parent.Column(2);
+        const f32 det = Dot(x, Cross(y, z));
+        if (!(Abs(det) > 1e-6f)) {
+            continue;
+        }
+        const f32 k = 1.0f / det;
+        const M3 back = Transpose({Cross(y, z) * k, Cross(z, x) * k, Cross(x, y) * k});
+        placed[i] = placed[b.parent] * (MakeMtx(back, back * parent.Column(3) * -1.0f) * world[b.matrixId]);
+    }
+    SwingTail(placed);
+}
+
+// The game hides most tails in the seat, so they get a motion of their own: they sway, stay behind
+// when the rider turns, and swing when he jumps or lands. Angles are those of the bind pose.
+void Rig::SwingTail(Mtx* placed) {
+    Tail& t = m_tail;
+    if (!t.count) {
         return;
     }
-    const f32 k = 1.0f / det;
-    const M3 back = Transpose({Cross(y, z) * k, Cross(z, x) * k, Cross(x, y) * k});
-    const Mtx toPose = placed[m_head] * MakeMtx(back, back * h.Column(3) * -1.0f);
-    for (u32 i = 0; i < m_count; ++i) {
-        if (m_bones[i].onHead) {
-            placed[i] = toPose * world[m_bones[i].matrixId];
+    const s32 root = m_bones[t.bone[0]].parent;
+    const Mtx& hips = placed[root];
+    const M3 body = M3{hips.Column(0), hips.Column(1), hips.Column(2)} * Transpose(m_bones[root].rotation);
+    const M3 axes{Unit(body.x, kLeft), Unit(body.y, kUp), Unit(body.z, kForward)};
+    const V3 at = hips.Column(3);
+    const V3 moved = at - t.at, turned = Transpose(t.axes) * axes.z;
+    // Drawn again without a new frame, or paused: nothing has moved.
+    if (!t.started || Dot(moved, moved) > 0 || turned.z < 0.9999999f) {
+        const f32 yaw = t.started ? Clamp(turned.x, -0.3f, 0.3f) : 0.0f;
+        const f32 pitch = t.started ? Clamp(-turned.y, -0.3f, 0.3f) : 0.0f;
+        const f32 push = t.started ? Clamp(Dot(moved - t.moved, axes.y) * 0.004f, -0.06f, 0.06f) : 0.0f;
+        t.phase += 0.055f;
+        if (t.phase > 20 * kPi) { // whole periods of both waves
+            t.phase -= 20 * kPi;
         }
+        for (u32 i = 0; i < t.count; ++i) {
+            const f32 n = static_cast<f32>(i), stiff = 0.06f - 0.015f * n;
+            const f32 side = (0.12f + 0.12f * n) * Sin(t.phase - 0.7f * n);
+            const f32 up = (0.04f + 0.04f * n) * Sin(0.7f * t.phase - 0.7f * n);
+            t.yawSpeed[i] = (t.yawSpeed[i] + (side - t.yaw[i]) * stiff) * 0.86f;
+            t.pitchSpeed[i] = (t.pitchSpeed[i] + (up - t.pitch[i]) * stiff - push) * 0.86f;
+            t.yaw[i] = Clamp(t.yaw[i] + t.yawSpeed[i] - yaw * 0.6f, -0.9f, 0.9f);
+            t.pitch[i] = Clamp(t.pitch[i] + t.pitchSpeed[i] - pitch * 0.6f, -0.6f, 0.6f);
+        }
+        t.moved = t.started ? moved : V3{0, 0, 0};
+        t.at = at;
+        t.axes = axes;
+        t.started = true;
+    }
+    // Diddy Kong's is long and straight in the bind pose: down from the hips, and the end curls up.
+    constexpr f32 kCurl[kMaxTail] = {-0.6f, 0.0f, 0.9f};
+    for (u32 i = 0; i < t.count; ++i) {
+        const Bone& b = m_bones[t.bone[i]];
+        const f32 a = t.yaw[i], p = t.pitch[i] + (t.count == kMaxTail ? kCurl[i] : 0.0f);
+        const f32 sa = Sin(a), ca = Sin(a + 0.5f * kPi), sp = Sin(p), cp = Sin(p + 0.5f * kPi);
+        const M3 swing = M3{{ca, 0, -sa}, {0, 1, 0}, {sa, 0, ca}} * M3{{1, 0, 0}, {0, cp, sp}, {0, -sp, cp}};
+        const V3 from = (placed[b.parent] * MakeMtx(b.localRotation, b.localOffset)).Column(3);
+        placed[t.bone[i]] = MakeMtx(body * swing * b.rotation, from);
     }
 }

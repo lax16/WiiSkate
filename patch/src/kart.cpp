@@ -12,11 +12,14 @@ extern "C" void RaceinfoPlayer_EndLap(void* player);
 namespace {
 
 constexpr f32 kHopHeight = 800.0f;         // game units
+constexpr f32 kGridHop = 200.0f;           // before the start, where the kart stands still
+constexpr f32 kCameraBack = 1.0f / 30;     // per frame: after the start the camera follows hops again
 constexpr f32 kRollingResistance = 0.1f;   // of what a kart loses without A
 constexpr f32 kAirFrames = 43.0f;          // Skate's ollie, pop to landing (as the clips)
 constexpr f32 kDoubleAirFrames = 51.0f;    // a double flip needs longer
-constexpr f32 kChristOut = 18.0f;          // frames before the end of a hop in which Christ Air comes back
-constexpr f32 kChristRoom = 28.0f;         // with less of the hop left it does not start
+constexpr u32 kChristOut = 12;             // frames before the landing in which Christ Air comes back
+constexpr u32 kChristRoom = 24;            // closer to the landing than this it does not start
+constexpr f32 kFeeler = 50.0f;             // the kart is on the ground with its origin this far above it
 constexpr u32 kSettle = 45;                // frames after a landing in which the kart may not bounce
 constexpr f32 kSettleSpeed = 1.5f;         // the suspension lifts it this fast at most, units per frame
 constexpr u32 kLateHop = 10;               // frames after the pop in which a landing kart still hops
@@ -36,7 +39,8 @@ constexpr u32 kBuffer = 10;                // a flick this long before the landi
 constexpr f32 kCatch = 1.0f / 8;           // per frame: into the manual's pose before the landing
 constexpr u32 kCatchFrames = 12;           // before the landing
 constexpr u32 kCoffinSit = 24;             // the Coffin clip has both hands on the board from here
-constexpr u32 kTriggerSlack = 4;           // frames a trigger may slip during a Coffin
+constexpr u32 kTriggerSlack = 4;           // frames a button may slip during a grab or a Coffin
+constexpr u32 kSwaying = 45;               // frames after a hop until the kart stands still on its springs again
 
 // The mirrored rider does the mirrored trick for the same stick movement (skate-game's
 // gesture_mapping_data.rs, order of Trick).
@@ -68,7 +72,7 @@ struct Rider : Skater {
     bool lined;     // the trick comes straight from a manual or Coffin
     ClipId balance; // which one
     // Both triggers
-    u32 slipped;    // frames a trigger is up during a Coffin
+    u32 slipped;    // frames a button is up during a grab or a Coffin
     bool stale;     // both still held from a Coffin that a flick ended
     // Trick
     ClipId flip, grab;       // grab: kRide = none
@@ -87,7 +91,12 @@ struct Rider : Skater {
     f32 gravity;             // the game's
     f32 hopTime, hopGravity; // frames from the pop to the ground
     f32 hopHeight, hopSpeed; // above the pop, now
+    f32 popped;              // the height it popped at
+    f32 cameraStays;         // 0-1: how much of a hop the camera does not follow
     u32 settling;            // frames left in which a landing may not bounce
+    u32 swaying;             // frames left until its tires show where the ground is
+    V3 place, velocity;      // the kart's, per frame
+    f32 fall;                // the game's gravity
 
     void Show(Move next, ClipId id, u32 blend) {
         Change(id, blend);
@@ -112,6 +121,7 @@ struct Rider : Skater {
     f32 HopLeft() const { return hopTime - static_cast<f32>(hopFrames); }
     void InTheAir(const PADStatus* pad, f32 x, f32 y, u32 player);
     void ExtendHop(f32 frames);
+    bool LandsWithin(u32 frames) const;
     ClipId ChooseGrab(const PADStatus* pad, f32 x, f32 y);
     bool ChristHeld(const PADStatus* pad) const;
     bool GrabHeld(ClipId id, const PADStatus* pad, f32 x, f32 y) const;
@@ -377,6 +387,7 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
             grabFrames = 0;
             grabHeld = true;
             grabEnding = false;
+            slipped = 0;
             claimTrick = true;
             LOG("P%u ramp grab %u\n", player + 1, wanted - kMethod);
         }
@@ -385,8 +396,7 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
     if (!canTrick) {
         return;
     }
-    if (triggers && !stale && (pad->button & PAD_BUTTON_A) && (pad->button & PAD_BUTTON_X) && lastAirtime == 0 &&
-        RaceStage() >= 2) {
+    if (triggers && !stale && (pad->button & PAD_BUTTON_A) && (pad->button & PAD_BUTTON_X) && lastAirtime == 0) {
         if (move == Move::Manual) {
             EndBalance();
         }
@@ -409,7 +419,7 @@ void Rider::Steer(const PADStatus* pad, u32 player) {
         }
     } else if (++sinceWound > 10 && move == Move::Crouch && !manual) {
         Show(Move::Ride, kRide, 14);
-    } else if (halfway >= 5 && move != Move::Manual && lastAirtime == 0 && RaceStage() >= 2) {
+    } else if (halfway >= 5 && move != Move::Manual && lastAirtime == 0) {
         // Straight from the air: on two wheels at once.
         const bool landing = sinceLanding < 20;
         Show(Move::Manual, y > 0 ? kNoseManual : kManual, 8);
@@ -441,6 +451,25 @@ void Rider::ExtendHop(f32 frames) {
         hopTime = t - hopHeight / hopSpeed;
     }
     LOG("hop extended to %d frames\n", static_cast<s32>(hopTime));
+}
+
+// Where the kart will be over the next frames: does it touch the road there? A hop is timed for flat
+// ground only; downhill or off a ledge it takes longer, uphill it is over sooner.
+bool Rider::LandsWithin(u32 frames) const {
+    if (!g_courseMgr) {
+        return hopping && HopLeft() <= static_cast<f32>(frames);
+    }
+    constexpr u32 kFloor = 0x20E80DFF; // every kind of road a kart drives on
+    constexpr u32 kStep = 2;           // a falling kart does not get through the road in this time
+    const f32 speed = hopping ? hopSpeed : velocity.y, gravity = hopping ? hopGravity : fall;
+    for (u32 i = frames % kStep; i <= frames; i += kStep) {
+        const f32 t = static_cast<f32>(i);
+        const V3 at = place + V3{velocity.x * t, speed * t + gravity * t * t / 2, velocity.z * t};
+        if (speed + gravity * t < 0 && CourseMgr_IsColliding(g_courseMgr, kFeeler, &at, &g_nowhere, kFloor, nullptr, nullptr, 0)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Rider::ChristHeld(const PADStatus* pad) const {
@@ -489,7 +518,8 @@ bool Rider::GrabHeld(ClipId id, const PADStatus* pad, f32 x, f32 y) const {
     }
     const bool lt = pad->button & PAD_TRIGGER_L, rt = pad->button & PAD_TRIGGER_R;
     if (id == kChristAir) {
-        return ChristHeld(pad);
+        // Once it is on, the other trigger does not matter.
+        return (pad->button & (mirrored ? PAD_TRIGGER_L : PAD_TRIGGER_R)) && (pad->button & PAD_BUTTON_B);
     }
     if (id == kDoubleGrab || id == kCoffin) {
         return lt && rt;
@@ -534,19 +564,23 @@ void Rider::InTheAir(const PADStatus* pad, f32 x, f32 y, u32 player) {
     const bool ollie = flip == kFlick + kOllie || flip == kFlick + kNollie;
     const bool grabbing = clip != flip;
     ClipId wanted = ChooseGrab(pad, x, y);
-    if (wanted == kChristAir && hopping && HopLeft() < kChristRoom) {
+    const bool holding = grabbing && !grabEnding;
+    if (wanted == kChristAir && !(holding && grab == kChristAir) && LandsWithin(kChristRoom)) {
         wanted = kRide; // no time to come back
     }
-    const bool held = grabbing && GrabHeld(grab, pad, x, y);
+    // A button that is up for a moment does not end a grab.
+    slipped = grabbing && GrabHeld(grab, pad, x, y) ? 0 : slipped + 1;
+    const bool held = holding ? slipped <= kTriggerSlack : grabbing && !slipped;
     const Clip& gc = ClipOf(grab);
     grabHeld = held;
-    // The end of the hop is known: Christ Air comes out in time to be back on the board. The other
-    // grabs are held to the landing.
-    const bool comingDown = grab == kChristAir && hopping && HopLeft() <= kChristOut;
+    // Christ Air comes out in time to be back on the board, however long the kart is in the air. The
+    // other grabs are held to the landing.
+    const bool comingDown = holding && grab == kChristAir && LandsWithin(kChristOut);
     if (!grabbing && wanted != kRide && grab == kRide && frame < pop + 24 && frame > pop + (ollie ? 2 : 18) &&
         pose.deckUp.y > (ollie ? 0.5f : 0.9f)) {
         grab = wanted;
         grabEnding = false;
+        slipped = 0;
         Change(grab, 6);
         LOG("P%u grab %u\n", player + 1, grab - kMethod);
     } else if (grabbing && grab != kChristAir && !grabEnding && wanted == kChristAir) {
@@ -556,14 +590,22 @@ void Rider::InTheAir(const PADStatus* pad, f32 x, f32 y, u32 player) {
         grabFrames = 0;
         grabHeld = true;
         grabEnding = false;
+        slipped = 0;
         LOG("P%u Christ Air\n", player + 1);
+    } else if (grabbing && grab == kChristAir && grabEnding && wanted == kChristAir) {
+        Change(grab, 16); // once more: there is still time
+        frame = gc.loopStart;
+        grabHeld = true;
+        grabEnding = false;
+        LOG("P%u Christ Air again\n", player + 1);
     } else if (grabbing && (!held || comingDown) && !grabEnding && (gc.loopEnd > gc.loopStart || frame < pop + 26)) {
         if (gc.loopEnd > gc.loopStart) {
             grabEnding = true;
-            Change(grab, comingDown ? 14 : 8);
+            Change(grab, comingDown ? 10 : 8);
+            LOG("P%u lets go%s\n", player + 1, comingDown ? " to land" : "");
             frame = gc.outStart ? gc.outStart : gc.loopEnd;
-            if (hopping && HopLeft() > 0) { // only as much of the out as the hop has time for
-                const u32 left = static_cast<u32>(HopLeft());
+            if (comingDown || (hopping && HopLeft() > 0)) { // only as much of the out as there is time for
+                const u32 left = comingDown ? kChristOut : static_cast<u32>(HopLeft());
                 frame = left < gc.landing - frame ? gc.landing - left : frame;
             }
         } else {
@@ -617,6 +659,10 @@ void UpdateRider(Rider& r, u32 player, void* link) {
     const PADStatus* pad = PadOf(player);
     const u32 airtime = At(state, 0x1C);
     r.damaged = At<s32>(At<void*>(PartsOf(link), 0x2C), 0x1C) != -1;
+    const V3 place = At<V3>(dynamics, 0x68);
+    r.velocity = place - r.place;
+    r.place = place;
+    r.fall = At<f32>(dynamics, 0x148);
     const bool respawning = Respawning(state);
     if (InBullet(state)) { // no tricks: whatever was going on is over, and nothing starts
         r.Idle();
@@ -698,7 +744,7 @@ void UpdateRider(Rider& r, u32 player, void* link) {
     const bool late = landed && !r.hopping && !r.offRamp && r.trickFrames > 1 && r.trickFrames < kLateHop;
     if (landed && r.trickFrames >= kLateHop && r.pose.deckUp.y < kUpright && !(r.grab != kRide && (r.grabHeld || r.grabEnding))) {
         LOG("P%u bails: landed while the board was flipping\n", player + 1);
-        r.slipPending = RaceStage() >= 2;
+        r.slipPending = RaceStage() >= 2; // no spinning out on the grid
         r.trickFrames = 0;
         r.spin = 0;
         r.Show(Move::Ride, kRide, 10);
@@ -716,7 +762,7 @@ void UpdateRider(Rider& r, u32 player, void* link) {
             r.score.Land();
         }
         // The kart is down before the clip is: on to the clip's landing.
-        const bool down = airtime == 0 && RaceStage() >= 2 && r.InAir() &&
+        const bool down = airtime == 0 && r.InAir() &&
                           (r.trickFrames >= kLateHop || (landed && r.offRamp));
         const bool lies = down && r.InCoffin() && r.clip == kCoffin && !r.damaged;
         if (down && !lies) {
@@ -772,19 +818,22 @@ void UpdateRider(Rider& r, u32 player, void* link) {
     if (trick && r.move == Move::Trick && r.frame <= clip.pop + 1) {
         ClaimGameTrick(link);
     }
-    if ((popped || late) && airtime == 0 && !r.hopping && !r.damaged && RaceStage() >= 2 && !respawning) {
+    if ((popped || late) && airtime == 0 && !r.hopping && !r.damaged && !respawning) {
         // As Kart::Movement::Hop, with a gravity that makes it last as long as Skate's ollie.
         r.gravity = At<f32>(dynamics, 0x148);
-        At<f32>(dynamics, 0x78) = 4.0f * kHopHeight / kAirFrames; // external velocity, up
+        const f32 top = RaceStage() < 2 ? kGridHop : kHopHeight;
+        At<f32>(dynamics, 0x78) = 4.0f * top / kAirFrames;        // external velocity, up
         At<f32>(dynamics, 0x114) = 0.0f;                          // vertical force
         r.hopTime = kAirFrames;
-        r.hopGravity = -8.0f * kHopHeight / (kAirFrames * kAirFrames);
+        r.hopGravity = -8.0f * top / (kAirFrames * kAirFrames);
         r.hopHeight = 0;
-        r.hopSpeed = 4.0f * kHopHeight / kAirFrames;
+        r.popped = At<f32>(dynamics, 0x6C);
+        r.hopSpeed = 4.0f * top / kAirFrames;
         r.hopping = true;
         r.hopFrames = 0;
         LOG("P%u hops at y %d\n", player + 1, static_cast<s32>(At<f32>(dynamics, 0x6C)));
     }
+    r.swaying = r.hopping ? kSwaying : r.swaying - (r.swaying > 0);
     if (r.hopping) {
         ++r.hopFrames;
         if (r.hopFrames == 22) {
@@ -896,11 +945,29 @@ HOOK(0x80596CFC, void, KartPass1, (void* self)) {
     r.up = {2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)};
     r.forward = {2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)};
     r.position = At<V3>(dynamics, 0x68);
-    r.standing = RaceStage() < 2;
+    r.standing = RaceStage() < 2 && !r.swaying;
+    r.cameraStays = RaceStage() < 2 ? 1.0f : Max(r.cameraStays - kCameraBack, 0.0f);
     if (r.slipPending && (At(StateOf(self), 0x1C) == 0 || Respawning(StateOf(self)))) {
         r.slipPending = false;
         KartLink_SetDamageType(self, 0); // refuses by itself during a star, a respawn, ...
     }
+}
+
+// RaceCamera::Update. On the grid it is close to the ground, circling the kart: following a hop it
+// would look into the sky. It sees the kart where it popped.
+HOOK(0x805A21D0, void, CameraUpdate, (void* self, u32 paused)) {
+    const u32 player = At<u8>(self, 0x9C);
+    const Rider* r = player < kMaxPlayers ? &g_riders[player] : nullptr;
+    if (!r || !r->kart || !r->skating || !r->hopping || r->cameraStays <= 0) {
+        CameraUpdate_original(self, paused);
+        return;
+    }
+    f32& y = At<f32>(DynamicsOf(r->kart), 0x6C);
+    const f32 there = y;
+    y = there - (there - r->popped) * r->cameraStays;
+    asm volatile("" ::: "memory");
+    CameraUpdate_original(self, paused);
+    y = there;
 }
 
 // Kart::Movement::UpdateVehicleSpeed: a skateboard rolls on without A.

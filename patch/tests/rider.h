@@ -17,8 +17,17 @@ static void VehicleSpeed_original(void*) {
     At(state, 4) |= 0x100;
 }
 static u32 moved; // the flags the game moved the kart with
+static f32 ground, slope; // height of the road where z is 0, and how much it rises per unit
+void* g_courseMgr = race;
+const V3 g_nowhere{};
+bool CourseMgr_IsColliding(void*, f32 radius, const V3* at, const V3*, u32, void*, u32*, u32) {
+    const f32 over = at->y - (ground + slope * at->z);
+    return over < radius && over > -300; // the game's roads are about as thick
+}
 static void MovementUpdate_original(void*) { moved = At(state, 4); }
 static void KartPass1_original(void*) {}
+static f32 seen; // the height at which the camera saw the kart
+static void CameraUpdate_original(void*, u32) { seen = At<f32>(physics, 0x6C); }
 static void* DynamicsCt_original(void*, u32, u32, u32) { return nullptr; }
 static void* ManagerDt_original(void*, s32) { return nullptr; }
 void KartLink_SetDamageType(void*, s32) {}

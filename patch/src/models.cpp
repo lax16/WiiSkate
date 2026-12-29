@@ -20,7 +20,11 @@ struct Look {
     V3 size;       // the game's scale of the kart (lightning, Mega, squashed)
     f32 ground;    // from the kart's origin, measured on the grid
     bool measured;
-    Mtx deck;      // of this frame, in the world
+    const Mdl0* shadow; // the MDL0 made into the board's shadow
+    bool shadowOk;
+    f32 shadowScale;
+    f32 flying;    // 0-1: the shadow falls straight down instead of along the kart's own axis
+    f32 takeOff;   // height of the kart when it was last on the ground
 };
 Look g_looks[kMaxPlayers];
 
@@ -74,14 +78,6 @@ bool IsOtherPart(const Skater& s, const ScnMdl* mdl) {
     const u8* director = IsPointer(BodyOf(s)) ? At<u8*>(BodyOf(s), 0x7C) : nullptr;
     const ScnMdl* body = IsPointer(director) ? ModelAt(director, 0x14) : nullptr;
     return body && body->Model()->Brres() == mdl->Model()->Brres();
-}
-
-// The kart's shadow has the kart's shape. Its director (Kart::Link::GetShadow) has a bit for each
-// screen that ShadowModelsMgr::Draw leaves it out of; other karts and the Bullet Bill have their own.
-void HideShadow(const Skater& s) {
-    if (u8* shadow = At<u8*>(At<void*>(s.kart, 0), 0x20); IsPointer(shadow)) {
-        At<u16>(shadow, 8) = 0xFFFF;
-    }
 }
 
 // The model shrinks to points.
@@ -180,10 +176,73 @@ void PlaceDriver(const Skater& s, Look& look, ScnMdl* mdl) {
     for (u32 i = 0; i < look.rig.Bones(); ++i) {
         bones[i] = toWorld * bones[i];
     }
-    look.rig.AnimateHead(mdl->World(), bones);
+    look.rig.AnimateLoose(mdl->World(), bones);
     for (u32 i = 0; i < look.rig.Bones(); ++i) {
         if (look.rig.Uses(i)) {
             mdl->World()[look.rig.MatrixId(i)] = bones[i];
+        }
+    }
+}
+
+// The kart's shadow becomes the board's. Its director (Kart::Link::GetShadow) has its model, two
+// scene objects used in turn, and a bit for each screen that ShadowModelsMgr::Draw leaves it out of. Other karts and
+// the Bullet Bill have shadows of their own.
+void PlaceShadow(const Skater& s, Look& look) {
+    u8* director = At<u8*>(At<void*>(s.kart, 0), 0x20);
+    if (!IsPointer(director)) {
+        return;
+    }
+    Mdl0* model = At<Mdl0*>(director, 0x0C);
+    bool ok = RigReady(look) && IsPointer(model);
+    const f32 scale = ok ? BoardScale(look.rig.Scale()) : 0.0f;
+    if (ok && (look.shadow != model || look.shadowScale != scale)) {
+        look.shadow = model;
+        look.shadowScale = scale;
+        look.shadowOk = MakeShadow(model, scale);
+        LOG("shadow %s\n", look.shadowOk ? "made" : "hidden");
+    }
+    ok = ok && look.shadowOk;
+    At<u16>(director, 8) = ok ? 0 : 0xFFFF;
+    if (!ok) {
+        return;
+    }
+    const u32 airtime = At(At<u8*>(At<void*>(s.kart, 0), 4), 0x1C);
+    look.flying = Clamp(look.flying + (airtime ? 0.125f : -0.125f), 0.0f, 1.0f);
+    if (!airtime) {
+        look.takeOff = s.position.y;
+    }
+    // From above the road (a slope rises under the board's end) to below it, also from high up.
+    constexpr f32 kAbove = 150.0f, kBelow = 200.0f;
+    const f32 depth = kBelow + look.flying * (Max(s.position.y - look.takeOff, 0.0f) + Min(20.0f * static_cast<f32>(airtime), 1000.0f));
+    const V3 down = Unit(Mix(s.up, V3{0, 1, 0}, look.flying), {0, 1, 0}) * -1.0f;
+
+    const M3 axes = DeckAxes(s.pose);
+    const f32 height = RootHeight(s, look);
+    const Mtx toWorld = KartToWorld(s, look);
+    const V3 middle = toWorld.Turn(V3{0, height, 0} + IntoHand(s, look, height)) + toWorld.Column(3);
+    const V3 road = s.position + s.up * (look.ground * look.size.y);
+    const V3 top = middle - down * (Dot(middle - road, down) + kAbove);
+
+    // The deck as seen from above: tilted, it gets narrower, but never thinner than an edge.
+    M3 deck = M3{s.right, s.up, s.forward} * axes;
+    constexpr f32 kEdge = 0.15f;
+    const f32 seen = -Dot(deck.y, down); // 1 flat, 0 on edge, -1 upside down
+    const V3 lean = deck.y + down * seen;
+    const auto flat = [&](V3 v) {
+        V3 p = v - down * Dot(v, down);
+        if (Abs(seen) < kEdge) {
+            const V3 side = Unit(lean, s.right), slope = Unit(down * -1.0f - deck.y * seen, s.up);
+            p = p - side * Dot(p, side) - side * (Dot(v, slope) * (seen < 0 ? -kEdge : kEdge));
+        }
+        return p;
+    };
+    // The outline is the same on both sides; mirrored, its faces would point inwards.
+    const M3 solid{flat(deck.x) * (seen < 0 ? -1.0f : 1.0f), down * -((kAbove + depth) / Max(look.size.y, 0.1f)), flat(deck.z)};
+    const Mtx place = MakeMtx(solid, top);
+    for (u32 slot = 0x14; slot <= 0x18; slot += 4) {
+        void* const* holder = At<void**>(director, slot);
+        if (IsPointer(holder) && IsPointer(*holder)) {
+            ScnObj_SetMtx(*holder, 0, &place);
         }
     }
 }
@@ -250,7 +309,6 @@ bool PlaceModel(u32 player, ScnMdl* mdl) {
     }
     Look& look = g_looks[player];
     if (const Part part = FindPart(s, mdl); part.kind >= 0) {
-        HideShadow(s);
         if (part.kind != kDistant && PlaceBoardPart(s, look, mdl, part.kind)) {
             At(part.director, 4) |= 0xF0000; // on every player's screen: it has no distance model
         } else {
@@ -292,13 +350,30 @@ bool BoardWheelsOf(u32 player, BoardWheels& out) {
 void ForgetModels() {
     for (Look& look : g_looks) {
         look.haveRig = look.measured = false;
-        look.body = nullptr;
+        look.body = look.shadow = nullptr;
+        look.flying = 0;
         for (const Mdl0*& t : look.tireModel) {
             t = nullptr;
         }
         look.size = {1, 1, 1};
         look.ground = -30.0f;
     }
+}
+
+void ShadowAfter(const void* kart) {
+    const u32 player = At<u8>(At<void*>(At<void*>(kart, 0), 0), 0x10);
+    if (player < kMaxPlayers && SkaterOf(player).kart && SkaterOf(player).skating) {
+        PlaceShadow(SkaterOf(player), g_looks[player]);
+    }
+}
+// Kart::Player::Update2 and the same for the first frame: the game has just placed the shadow.
+HOOK(0x8058EEBC, void, PlayerUpdate2, (void* self)) {
+    PlayerUpdate2_original(self);
+    ShadowAfter(self);
+}
+HOOK(0x8058E014, void, PlayerPlace, (void* self)) {
+    PlayerPlace_original(self);
+    ShadowAfter(self);
 }
 
 HOOK(0x80070EC0, void, CalcPosture, (ScnMdl* self, u32 a, u32 b, u32 c, u32 d)) {
