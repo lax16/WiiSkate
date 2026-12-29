@@ -39,11 +39,13 @@ private:
         M3 follow; // pose frame -> bone rotation
     };
     s32 Find(const char* name) const;
+    V3 FloatingBody(const Pose& pose, f32 deck) const;
     bool HasPrefix(const char* name) const;
     const char* m_prefix = nullptr; // m_prefixLength characters before the names of the used bones
     u32 m_prefixLength = 0;
     const Mdl0* m_model = nullptr;
     bool m_ok = false;
+    bool m_legless = false; // King Boo: a round body with arms, which floats over the deck
     u32 m_count = 0;
     s32 m_head = -1, m_wrist[2] = {-1, -1};
     f32 m_scale = 0, m_thigh = 0, m_shin = 0, m_ankle = 0;

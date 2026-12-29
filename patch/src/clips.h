@@ -25,6 +25,7 @@ struct Pose {
     V3 joint[kJoints];
     V3 headLeft;           // the head's left
     V3 deckUp, deckForward;
+    f32 grab;              // 0-1: from the clip of a grab, where the rider goes along with the deck
 };
 
 struct Clip {

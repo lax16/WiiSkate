@@ -69,11 +69,19 @@ bool IsDriver(const Skater& s, const ScnMdl* mdl) {
     return IsPointer(director) && (ModelAt(director, 0x14) == mdl || ModelAt(director, 0x10) == mdl);
 }
 
-// Handlebar, suspension, ...: other models from the body's file, except the shadow.
+// Handlebar, suspension, ...: other models from the body's file. (The shadow is not placed this way.)
 bool IsOtherPart(const Skater& s, const ScnMdl* mdl) {
     const u8* director = IsPointer(BodyOf(s)) ? At<u8*>(BodyOf(s), 0x7C) : nullptr;
     const ScnMdl* body = IsPointer(director) ? ModelAt(director, 0x14) : nullptr;
-    return body && body->Model()->Brres() == mdl->Model()->Brres() && !Same(mdl->Model()->Name(), "shadow");
+    return body && body->Model()->Brres() == mdl->Model()->Brres();
+}
+
+// The kart's shadow has the kart's shape. Its director (Kart::Link::GetShadow) has a bit for each
+// screen that ShadowModelsMgr::Draw leaves it out of; other karts and the Bullet Bill have their own.
+void HideShadow(const Skater& s) {
+    if (u8* shadow = At<u8*>(At<void*>(s.kart, 0), 0x20); IsPointer(shadow)) {
+        At<u16>(shadow, 8) = 0xFFFF;
+    }
 }
 
 // The model shrinks to points.
@@ -242,6 +250,7 @@ bool PlaceModel(u32 player, ScnMdl* mdl) {
     }
     Look& look = g_looks[player];
     if (const Part part = FindPart(s, mdl); part.kind >= 0) {
+        HideShadow(s);
         if (part.kind != kDistant && PlaceBoardPart(s, look, mdl, part.kind)) {
             At(part.director, 4) |= 0xF0000; // on every player's screen: it has no distance model
         } else {

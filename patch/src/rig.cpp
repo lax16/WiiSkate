@@ -1,5 +1,6 @@
 #include "rig.h"
 
+#include "board.h"
 #include "game.h"
 
 namespace {
@@ -90,7 +91,11 @@ bool Rig::Build(const Mdl0* model) {
         {"arm_r2", kForearm, 1, "wrist_r1"},
     };
     V3 hips[2], ankles[2], knee{};
+    m_legless = Find("leg_l1") < 0 && Find("leg_r1") < 0;
     for (const Core& c : kCore) {
+        if (m_legless && (c.role == kHeadRole || c.role == kThigh || c.role == kShin || c.role == kSole)) {
+            continue;
+        }
         const s32 i = Find(c.name), child = c.child ? Find(c.child) : 0;
         if (i < 0 || child < 0) {
             OSReport("[skate] driver without %s: not posed\n", i < 0 ? c.name : c.child);
@@ -106,7 +111,12 @@ bool Rig::Build(const Mdl0* model) {
         M3 frame{};
         switch (c.role) {
         case kPelvis:
-        case kTorso: frame = FrameOf(kLeft, kUp); break;
+        case kTorso:
+            frame = FrameOf(kLeft, kUp);
+            if (m_legless) { // the body is the head: tongue and tail keep the game's animation
+                m_head = i;
+            }
+            break;
         case kHeadRole: frame = FrameOf(kUp, kLeft); m_head = i; break;
         case kThigh: hips[c.side] = b.position; frame = FrameOf(aim, kLeft); break;
         case kShin: knee = b.position; frame = FrameOf(aim, kLeft); break;
@@ -128,8 +138,15 @@ bool Rig::Build(const Mdl0* model) {
             const M3 back = Transpose(p.rotation);
             b.localOffset = back * (b.position - p.position);
             b.localRotation = back * b.rotation;
-            b.onHead = b.parent == m_head || p.onHead;
+            b.onHead = b.role == kRigid && (b.parent == m_head || p.onHead);
         }
+    }
+    if (m_legless) { // the middle of the body is where others have their hips
+        m_thigh = m_shin = m_ankle = 0;
+        m_hipCentre = m_bones[Find("skl_root")].position;
+        m_scale = m_hipCentre.y / (SkateLeg() + kSkateAnkle);
+        m_ok = m_scale > 0.1f;
+        return m_ok;
     }
     m_thigh = Length(knee - hips[1]); // the loop ends with the right leg
     m_shin = Length(ankles[1] - knee);
@@ -138,6 +155,33 @@ bool Rig::Build(const Mdl0* model) {
     m_scale = (m_thigh + m_shin) / SkateLeg();
     m_ok = m_scale > 0.1f;
     return m_ok;
+}
+
+// The middle of a legless body, which reaches down to the ground in the bind pose. It is where the
+// rider's soles and hips take it, but rests on the deck instead of sinking into it.
+V3 Rig::FloatingBody(const Pose& pose, f32 deck) const {
+    constexpr f32 kHover = 0.1f, kTail = 0.35f, kNear = 0.2f; // metres
+    const V3* j = pose.joint;
+    const V3 left = j[kLeftFoot], right = j[kRightFoot];
+    const f32 soles = 0.5f * (left.y + right.y) - kSkateAnkle;
+    const f32 stretched = Clamp((j[kHips].y - soles - kSkateAnkle) / SkateLeg(), 0.0f, 1.0f);
+    // On his back (Coffin) the tail is below him.
+    const V3 front = Unit(Cross(j[kLeftArm] - j[kRightArm], j[kNeck] - j[kSpine]), kForward);
+    const f32 radius = m_hipCentre.y / m_scale + kHover * stretched + kTail * Max(Dot(front, pose.deckUp), 0.0f);
+    V3 at{j[kHips].x, soles + radius, j[kHips].z};
+    // Grabs: along with the deck, which a foot is on (not while it is in a hand).
+    const auto off = [&](V3 foot) { return Abs(Dot(foot, pose.deckUp) - kSkateAnkle); };
+    const f32 on = Clamp(2.0f - Min(off(left), off(right)) / kNear, 0.0f, 1.0f);
+    const f32 sunk = Max(radius - Dot(at, pose.deckUp), 0.0f);
+    // Otherwise only up: the deck turns below him, and he does not go around with it. High enough for
+    // its edges and trucks, and in a manual for its slope.
+    const f32 size = kBoardSize * BoardScale(m_scale) / m_scale;
+    const f32 edge = Abs(Cross(pose.deckUp, pose.deckForward).y) * kBoardHalfWidth;
+    const f32 trucks = Max(-pose.deckUp.y, 0.0f) * kBoardTopToGround;
+    const f32 slope = Clamp((pose.deckUp.y - 0.75f) * 5.0f, 0.0f, 1.0f);
+    const f32 up = Max(radius + (edge + trucks) * size - at.y, sunk * slope);
+    at = at + pose.deckUp * (sunk * on * pose.grab) + kUp * (Max(up, 0.0f) * (1 - pose.grab));
+    return at * m_scale + kUp * deck;
 }
 
 void Rig::PoseBones(const Pose& pose, f32 deck, Mtx* out) const {
@@ -167,8 +211,8 @@ void Rig::PoseBones(const Pose& pose, f32 deck, Mtx* out) const {
         const Bone& b = m_bones[i];
         const int s = b.side, leg = s ? kRightUpLeg : kLeftUpLeg, arm = s ? kRightArm : kLeftArm;
         if (b.role == kPelvis) {
-            rotation[i] = pelvis * b.follow;
-            position[i] = place(j[kHips]) + rotation[i] * (Transpose(b.rotation) * (b.position - m_hipCentre));
+            rotation[i] = (m_legless ? torso : pelvis) * b.follow;
+            position[i] = (m_legless ? FloatingBody(pose, deck) : place(j[kHips])) + rotation[i] * (Transpose(b.rotation) * (b.position - m_hipCentre));
             continue;
         }
         position[i] = b.parent >= 0 ? position[b.parent] + rotation[b.parent] * b.localOffset : b.position;
