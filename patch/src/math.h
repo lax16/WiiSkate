@@ -18,6 +18,9 @@ inline f32 Clamp(f32 x, f32 lo, f32 hi) { return Min(Max(x, lo), hi); }
 
 // The CPU has no square root; its 5-bit estimate and three Newton steps give all of a float.
 inline f32 Sqrt(f32 value) {
+#ifndef __powerpc__ // the native tests
+    return value > 0.0f ? __builtin_sqrtf(value) : 0.0f;
+#else
     if (!(value > 0.0f)) {
         return 0.0f;
     }
@@ -28,6 +31,7 @@ inline f32 Sqrt(f32 value) {
         e = e * (1.5 - 0.5 * x * e * e);
     }
     return static_cast<f32>(x * e);
+#endif
 }
 inline f32 Length(V3 a) { return Sqrt(Dot(a, a)); }
 // `otherwise` for a vector without a direction (also NaN).

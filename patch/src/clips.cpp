@@ -78,14 +78,19 @@ static Pose Stored(const Clip& clip, u32 index) {
     pose.headLeft = next(1.0f / 16384);
     pose.deckUp = next(1.0f / 16384);
     pose.deckForward = next(1.0f / 16384);
+    pose.grab = 0;
     return pose;
 }
 
 Pose Sample(ClipId id, u32 frame) {
     const Clip& clip = ClipOf(id);
     const u32 last = (clip.frames + 1) / 2 - 1, i = frame / 2 < last ? frame / 2 : last;
-    const Pose pose = Stored(clip, i);
-    return frame & 1 && i < last ? Blend(pose, Stored(clip, i + 1), 0.5f) : pose;
+    Pose pose = Stored(clip, i);
+    if (frame & 1 && i < last) {
+        pose = Blend(pose, Stored(clip, i + 1), 0.5f);
+    }
+    pose.grab = id >= kMethod && id <= kChristAir ? 1.0f : 0.0f;
+    return pose;
 }
 
 Pose Blend(const Pose& a, const Pose& b, f32 w) {
@@ -97,6 +102,7 @@ Pose Blend(const Pose& a, const Pose& b, f32 w) {
     o.deckUp = Unit(Mix(a.deckUp, b.deckUp, w), b.deckUp);
     const V3 forward = Mix(a.deckForward, b.deckForward, w);
     o.deckForward = Unit(forward - o.deckUp * Dot(forward, o.deckUp), b.deckForward);
+    o.grab = a.grab + (b.grab - a.grab) * w;
     return o;
 }
 
@@ -111,6 +117,7 @@ Pose Mirrored(const Pose& p) {
     o.headLeft = flip(p.headLeft) * -1.0f;
     o.deckUp = flip(p.deckUp);
     o.deckForward = flip(p.deckForward);
+    o.grab = p.grab;
     return o;
 }
 
@@ -125,5 +132,6 @@ Pose Turned(const Pose& p, f32 angle) {
     o.headLeft = turn(p.headLeft);
     o.deckUp = turn(p.deckUp);
     o.deckForward = turn(p.deckForward);
+    o.grab = p.grab;
     return o;
 }
