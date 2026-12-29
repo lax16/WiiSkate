@@ -37,7 +37,7 @@ void BuildMesh(f32 scale, bool wheels) {
     const auto at = [&](f32 x, f32 y, f32 z) {
         return m.Add(V3{x * kBoardSize, kBoardTop + (y - kBoardTop) * kBoardSize, z * kBoardSize} * scale);
     };
-    constexpr f32 kHalfWidth = 0.105f, kThick = 0.012f, kKickStart = 0.27f, kKick = 0.36397f; // tan 20
+    constexpr f32 kHalfWidth = kBoardHalfWidth, kThick = kBoardThick, kKickStart = 0.27f, kKick = 0.36397f; // tan 20
     constexpr f32 kEnd = 0.40f - kHalfWidth;
     constexpr f32 kRound[3][2] = {{0.97815f, 0.20791f}, {0.70711f, 0.70711f}, {0.25882f, 0.96593f}}; // cos, sin 12 45 75
     constexpr int kStations = 17;

@@ -12,7 +12,8 @@ using ClipId = u32;
 enum : ClipId {
     kOllie = 0, kKickflip = 1, kHeelflip = 2, kNollie = 15, kNollieKickflip = 16, kNollieHeelflip = 17, kTricks = 30,
     kRide = 0, kPush, kCrouch, kCrouchForward, kManual, kNoseManual,
-    // Right trigger, then left trigger, in the order of the recorder's directions.
+    // Right trigger, then left trigger, in the order of the recorder's directions. The left ones
+    // (kTuckKnee to kTailbone) are in the file but not in the game.
     kMethod, kMelon, kCrossBone, kTweak, kTuckKnee, kNosebone, kStiffy, kTailbone,
     // Both triggers.
     kDoubleGrab, kCoffin, kChristAir,

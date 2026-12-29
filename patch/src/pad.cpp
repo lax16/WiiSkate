@@ -230,9 +230,9 @@ void ApplyScript(PADStatus* pads) {
 } // namespace
 #endif
 
-#if defined(WIISKATE_COURSE) || defined(WIISKATE_VEHICLE) || defined(WIISKATE_CPU)
-// Test aids: every race goes to this course, with this vehicle for the first player, driven by the
-// CPU. Racedata::InitRace (menu scenario -> race scenario)
+#if defined(WIISKATE_COURSE) || defined(WIISKATE_VEHICLE) || defined(WIISKATE_CHARACTER) || defined(WIISKATE_CPU)
+// Test aids: every race goes to this course, with this vehicle and character (of its weight class) for the
+// first player, driven by the CPU. Racedata::InitRace (menu scenario -> race scenario)
 HOOK(0x805302C4, void, InitRace, (u8* racedata)) {
     [[maybe_unused]] u8* menu = racedata + 0xC10;
 #ifdef WIISKATE_COURSE
@@ -240,6 +240,9 @@ HOOK(0x805302C4, void, InitRace, (u8* racedata)) {
 #endif
 #ifdef WIISKATE_VEHICLE
     At<u32>(menu, 0x8 + 0x8) = WIISKATE_VEHICLE;
+#endif
+#ifdef WIISKATE_CHARACTER
+    At<u32>(menu, 0x8 + 0xC) = WIISKATE_CHARACTER;
 #endif
     InitRace_original(racedata);
 #ifdef WIISKATE_COURSE
@@ -261,6 +264,14 @@ HOOK(0x801AF44C, u32, ReadPads, (PADStatus* pads)) {
     for (int i = 0; i < 4; ++i) {
         g_pads[i] = pads[i];
         NormalizeGameCube(g_pads[i]);
+    }
+    // X with both triggers is the Coffin: the game must not look back meanwhile.
+    for (u32 player = 0; player < kMaxPlayers; ++player) {
+        const Bound bound = SkaterOf(player).skating ? ControllerOf(player) : Bound{-1, false};
+        constexpr u16 kBoth = PAD_TRIGGER_L | PAD_TRIGGER_R;
+        if (bound.index >= 0 && !bound.remote && (g_pads[bound.index].button & kBoth) == kBoth) {
+            pads[bound.index].button &= ~PAD_BUTTON_X;
+        }
     }
     return result;
 }

@@ -6,6 +6,7 @@ namespace {
 
 constexpr V3 kLeft{1, 0, 0}, kUp{0, 1, 0}, kForward{0, 0, 1};
 constexpr f32 kSkateAnkle = 0.125f; // Skate's ankle over the deck root, metres
+constexpr f32 kPalm = 0.12f;        // from the wrist on along the forearm, Skate metres
 
 } // namespace
 
@@ -94,6 +95,9 @@ bool Rig::Build(const Mdl0* model) {
         if (i < 0 || child < 0) {
             OSReport("[skate] driver without %s: not posed\n", i < 0 ? c.name : c.child);
             return false;
+        }
+        if (c.role == kForearm) {
+            m_wrist[c.side] = child;
         }
         Bone& b = m_bones[i];
         b.role = c.role;
@@ -194,6 +198,14 @@ void Rig::PoseBones(const Pose& pose, f32 deck, Mtx* out) const {
     for (u32 i = 0; i < m_count; ++i) {
         out[i] = MakeMtx(rotation[i], position[i]);
     }
+}
+
+V3 Rig::Palm(const Pose& pose, f32 deck, int side) const {
+    static Mtx bones[kMaxBones];
+    PoseBones(pose, deck, bones);
+    const s32 wrist = m_wrist[side], elbow = m_bones[wrist].parent;
+    const V3 at = bones[wrist].Column(3);
+    return elbow < 0 ? at : at + Unit(at - bones[elbow].Column(3), {0, -1, 0}) * (kPalm * m_scale);
 }
 
 void Rig::AnimateHead(const Mtx* world, Mtx* placed) const {

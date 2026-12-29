@@ -14,6 +14,7 @@ struct Look {
     bool haveRig;
     const Mdl0* body; // the MDL0 made into a board
     BoardModel board;
+    f32 boardScale; // what it was made with
     const Mdl0* tireModel[4];
     Tire tire[4];
     V3 size;       // the game's scale of the kart (lightning, Mega, squashed)
@@ -88,9 +89,12 @@ void Hide(ScnMdl* mdl) {
 
 // The clips are relative to the deck. Where the rider holds it up (Christ Air) the deck must rise and
 // the rider stay over the kart, instead of sinking below it. Metres.
-V3 HeldUp(const Pose& p) {
+f32 Lift(const Pose& p) {
     constexpr f32 kLowest = -0.15f; // no other clip has its feet lower
-    const f32 lift = Max(kLowest - Min(p.joint[kLeftFoot].y, p.joint[kRightFoot].y), 0.0f);
+    return Max(kLowest - Min(p.joint[kLeftFoot].y, p.joint[kRightFoot].y), 0.0f);
+}
+V3 HeldUp(const Pose& p) {
+    const f32 lift = Lift(p);
     return {-p.joint[kHips].x * Min(lift, 1.0f), lift, 0};
 }
 // The kart's axes, over the ground under the kart -> the world.
@@ -98,15 +102,18 @@ Mtx KartToWorld(const Skater& s, const Look& look) {
     const M3 axes{s.right * look.size.x, s.up * look.size.y, s.forward * look.size.z};
     return MakeMtx(axes, s.position + s.up * (look.ground * look.size.y) + axes * (HeldUp(s.pose) * look.rig.Scale()));
 }
+// Sizes in game units from here on. The rider and the board have scales of their own; they meet at the
+// top of the deck, where the soles stand.
+f32 DeckTop(const Look& look) { return kBoardTop * look.rig.Scale(); } // over the deck root
 f32 DeckHeight(const Look& look) {
-    return (kBoardTopToGround * kBoardSize - kBoardTop) * look.rig.Scale();
+    return kBoardTopToGround * kBoardSize * BoardScale(look.rig.Scale()) - DeckTop(look);
 }
-// A wheel's place from the deck root, in the deck's axes: enlarged with the board about the top of
-// the deck. Metres.
-V3 WheelPlace(int i) {
-    const V3 top{0, kBoardTop, 0};
-    return top + (WheelOnDeck(i) - top) * kBoardSize;
+// A wheel's place from the deck root, in the deck's axes.
+V3 WheelPlace(const Look& look, int i) {
+    return V3{0, DeckTop(look), 0} + (WheelOnDeck(i) - V3{0, kBoardTop, 0}) * (kBoardSize * BoardScale(look.rig.Scale()));
 }
+// The driver of this race has been measured; before that the rig may be the last race's.
+bool RigReady(const Look& look) { return look.haveRig && look.rig.Ok(); }
 M3 DeckAxes(const Pose& p) { return {Cross(p.deckUp, p.deckForward), p.deckUp, p.deckForward}; }
 // The axes the wheels follow: the deck's, without its lean to the side in a drift.
 M3 WheelAxes(const Skater& s) {
@@ -124,11 +131,29 @@ f32 RootHeight(const Skater& s, const Look& look) {
     if (s.tilted > 0) {
         const M3 axes = WheelAxes(s);
         for (int i = 0; i < 4; ++i) {
-            const V3 wheel = WheelPlace(i);
+            const V3 wheel = WheelPlace(look, i);
             lift = Max(lift, wheel.y - (axes * wheel).y);
         }
     }
-    return DeckHeight(look) + lift * s.tilted * look.rig.Scale();
+    return DeckHeight(look) + lift * s.tilted;
+}
+
+// The character's arms are not as long as Skate's, and the board is larger: while it is off the feet,
+// its rail goes to where the hand really is. From the deck root, in the kart's axes.
+V3 IntoHand(const Skater& s, const Look& look, f32 root) {
+    const f32 t = Clamp(Lift(s.pose) * 2.0f, 0.0f, 1.0f);
+    if (t <= 0) {
+        return {0, 0, 0};
+    }
+    const V3* j = s.pose.joint;
+    const int side = Dot(j[kRightHand], j[kRightHand]) < Dot(j[kLeftHand], j[kLeftHand]);
+    const M3 axes = DeckAxes(s.pose);
+    const V3 hand = Transpose(axes) * j[side ? kRightHand : kLeftHand];
+    const f32 size = kBoardSize * BoardScale(look.rig.Scale());
+    const V3 rail{(hand.x < 0 ? -kBoardHalfWidth : kBoardHalfWidth) * size,
+                  DeckTop(look) - 0.5f * kBoardThick * size, hand.z * size};
+    const V3 to = look.rig.Palm(s.pose, root, side) - V3{0, root, 0} - axes * rail;
+    return to * (t * t * (3 - 2 * t));
 }
 
 void PlaceDriver(const Skater& s, Look& look, ScnMdl* mdl) {
@@ -178,20 +203,24 @@ bool PlaceBoardPart(const Skater& s, Look& look, ScnMdl* mdl, int kind) {
             }
         }
     }
-    if (!look.rig.Ok()) {
+    if (!RigReady(look)) {
         return false;
     }
-    const f32 scale = look.rig.Scale();
+    const f32 scale = BoardScale(look.rig.Scale());
     const M3 axes = kind == 0 ? DeckAxes(s.pose) : WheelAxes(s);
-    const V3 root{0, RootHeight(s, look), 0};
+    const f32 height = RootHeight(s, look);
+    const V3 root = V3{0, height, 0} + IntoHand(s, look, height);
     const Mtx toWorld = KartToWorld(s, look);
     if (kind == 0) {
-        if (look.body != model) {
+        if (look.body != model || look.boardScale != scale) { // always the size of its wheels
             look.body = model;
+            look.boardScale = scale;
             look.board = MakeBoard(model, scale);
         }
         if (look.board.ok) {
-            PlaceBoard(mdl, toWorld * MakeMtx(axes, root), look.board.skinned);
+            // The mesh has its top at kBoardTop in its own scale.
+            const V3 top{0, DeckTop(look) - kBoardTop * scale, 0};
+            PlaceBoard(mdl, toWorld * MakeMtx(axes, root + axes * top), look.board.skinned);
         }
         return look.board.ok;
     }
@@ -201,7 +230,7 @@ bool PlaceBoardPart(const Skater& s, Look& look, ScnMdl* mdl, int kind) {
     }
     // Skate wheels are 54 x 35 mm.
     const f32 wide = 0.0175f * scale * kBoardSize / tire.halfWidth, round = 0.027f * scale * kBoardSize / tire.radius;
-    const V3 at = root + axes * (WheelPlace(kind - 1) * scale);
+    const V3 at = root + axes * WheelPlace(look, kind - 1);
     mdl->World()[model->Bone(0)->MatrixId()] = toWorld * MakeMtx({axes.x * wide, axes.y * round, axes.z * round}, at);
     return true;
 }
@@ -235,13 +264,13 @@ bool PlaceModel(u32 player, ScnMdl* mdl) {
 
 bool BoardWheelsOf(u32 player, BoardWheels& out) {
     const Look& look = g_looks[player];
-    if (!look.haveRig || !look.rig.Ok() || !look.body) {
+    if (!RigReady(look) || !look.body) {
         return false;
     }
-    const f32 scale = look.rig.Scale();
+    const f32 scale = BoardScale(look.rig.Scale());
     f32 front = 0, rear = 0, half = 0;
     for (int i = 0; i < 4; ++i) {
-        const V3 w = WheelPlace(i) * scale;
+        const V3 w = WheelPlace(look, i);
         front = Max(front, w.z);
         rear = Min(rear, w.z);
         half = Max(half, Abs(w.x));

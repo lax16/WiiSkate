@@ -225,13 +225,14 @@ bool PlaceMenuModel(ScnMdl* mdl) {
         }
         // Both stand on the ground under the kart.
         const f32 scale = v.rig.Ok() && v.driver.mdl[0] ? v.rig.Scale() : kMeshScale;
-        const f32 height = (kBoardTopToGround * kBoardSize - kBoardTop) * scale;
+        const f32 boardScale = BoardScale(scale), top = kBoardTop * scale;
+        const f32 height = kBoardTopToGround * kBoardSize * boardScale - top; // of the deck root
         const ScnMdl* kart = v.kart.mdl[mdl == v.kart.mdl[1] || mdl == v.driver.mdl[1] ? 1 : 0];
         const Mtx& ground = At<Mtx>(kart, 0x3C);
         if (isKart) {
-            const f32 k = scale / kMeshScale;
+            const f32 k = boardScale / kMeshScale;
             const V3 up = g_stance.deckUp, forward = g_stance.deckForward;
-            PlaceBoard(mdl, ground * MakeMtx({Cross(up, forward) * k, up * k, forward * k}, {0, height, 0}), v.board->Skinned());
+            PlaceBoard(mdl, ground * MakeMtx({Cross(up, forward) * k, up * k, forward * k}, V3{0, height, 0} + up * (top - kBoardTop * boardScale)), v.board->Skinned());
             return true;
         }
         static Mtx bones[Rig::kMaxBones];

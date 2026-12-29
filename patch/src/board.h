@@ -6,6 +6,15 @@ constexpr f32 kBoardTop = 0.015f;
 constexpr f32 kBoardTopToGround = 0.102f;
 constexpr f32 kBoardSize = 2.5f; // drawn this much larger, or it would be thinner than a pixel
 
+// Game units per metre of the board, for a character of so many (Rig::Scale: 20 Baby Mario, 47 Mario,
+// 72 Bowser, 106 Rosalina). Boards do not differ as much as legs do: between Mario's and x1.4 or x0.7.
+inline f32 BoardScale(f32 character) {
+    constexpr f32 kMario = 47.4f, kMarioBoard = 1.1f * kMario;
+    const f32 fourth = Sqrt(Sqrt(character / kMario));
+    return kMarioBoard * fourth * Sqrt(fourth); // to the power of 3/8
+}
+constexpr f32 kBoardHalfWidth = 0.105f, kBoardThick = 0.012f; // before kBoardSize
+
 struct BoardModel {
     bool ok;
     bool skinned; // the board went into a skinned object (PlaceBoard)

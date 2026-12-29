@@ -2,6 +2,7 @@
 
 namespace {
 constexpr u32 kTrickHold = 120, kBailHold = 90; // frames
+constexpr u32 kChainBreak = 45;                 // rolling this long ends a chain
 constexpr f32 kSpinPoints = 180.0f;             // Skate: Ollie 180 = 190 points, Kickflip 180 = 280
 
 template <typename C> // u16 or char16_t
@@ -26,12 +27,12 @@ f32 Score::Repeated(ClipId id) const {
     return r.repeatFactor[7];
 }
 
-void Score::Show(ClipId id, ClipId grab, bool spun, f32 extra) {
+void Score::Show(ClipId id, ClipId grab, bool spun) {
     shown = id;
     shownGrab = grab;
     trick[0] = 0;
     const bool plain = id == kFlick + kOllie || id == kFlick + kNollie;
-    raw = (ClipOf(id).points + extra) * Repeated(id);
+    raw = ClipOf(id).points * Repeated(id);
     if (grab == kRide || !plain) {
         Append(trick, kText, NameOf(id));
     }
@@ -46,8 +47,24 @@ void Score::Show(ClipId id, ClipId grab, bool spun, f32 extra) {
         raw += kSpinPoints;
         Append(trick, kText, u" 180");
     }
-    const f32 m = multiplier > 1 ? multiplier : 1.0f;
-    points = static_cast<s32>(raw * m + 0.5f);
+    Count();
+}
+
+// Holding a manual is worth the same however often it was done: the counter never slows down.
+void Score::Ride(ClipId id, f32 worth) {
+    shown = id;
+    shownGrab = kRide;
+    trick[0] = 0;
+    raw = worth;
+    Append(trick, kText, NameOf(id));
+    Count();
+}
+
+// The counter: all of the chain so far.
+void Score::Count() {
+    idle = 0;
+    const f32 m = Multiplier();
+    points = static_cast<s32>(chain + raw * m + 0.5f);
     if (m > 1.01f) {
         const u16 text[] = {' ', ' ', 'x', static_cast<u16>('0' + static_cast<s32>(m)), '.',
                             static_cast<u16>('0' + static_cast<s32>(m * 10 + 0.5f) % 10), 0};
@@ -57,7 +74,11 @@ void Score::Show(ClipId id, ClipId grab, bool spun, f32 extra) {
 }
 
 void Score::Land() {
+    if (raw <= 0) {
+        return;
+    }
     const Rules& r = ScoreRules();
+    chain += raw * Multiplier();
     const ClipId ids[] = {shown, shownGrab};
     for (const ClipId id : ids) {
         if (id != kRide && done[id] < 100) {
@@ -85,7 +106,7 @@ void Score::Bail() {
     trick[0] = 0;
     Append(trick, kText, u"Bail!");
     points = -1;
-    combo = line = raw = 0;
+    combo = line = raw = chain = 0;
     multiplier = 1;
     for (u8& n : done) n = 0;
     hold = kBailHold;
@@ -93,7 +114,11 @@ void Score::Bail() {
 
 void Score::Update(bool tricking) {
     if (tricking) {
+        idle = 0;
         return; // the line's time stands still
+    }
+    if (++idle > kChainBreak) {
+        chain = 0;
     }
     const Rules& r = ScoreRules();
     combo = Max(combo - r.comboDrain / 60, 0.0f);

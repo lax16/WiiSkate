@@ -16,6 +16,8 @@ public:
     u32 MatrixId(u32 bone) const { return m_bones[bone].matrixId; }
     // One matrix per bone, in the kart's axes; the deck root at height `deck` over the origin.
     void PoseBones(const Pose& pose, f32 deck, Mtx* out) const;
+    // The middle of a hand (0 left, 1 right) in that pose, from the kart's origin.
+    V3 Palm(const Pose& pose, f32 deck, int side) const;
     // The bones on the head keep the game's own animation (`world`: matrices by id).
     void AnimateHead(const Mtx* world, Mtx* placed) const;
 
@@ -43,7 +45,7 @@ private:
     const Mdl0* m_model = nullptr;
     bool m_ok = false;
     u32 m_count = 0;
-    s32 m_head = -1;
+    s32 m_head = -1, m_wrist[2] = {-1, -1};
     f32 m_scale = 0, m_thigh = 0, m_shin = 0, m_ankle = 0;
     V3 m_hipCentre{};
     Bone m_bones[kMaxBones];
