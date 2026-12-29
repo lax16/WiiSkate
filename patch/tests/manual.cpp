@@ -26,7 +26,7 @@ bool ClipsValid() { return true; }
 void ForgetModels() {}
 void ForgetHud() {}
 const Clip& ClipOf(ClipId) {
-    static const Clip clip{72,13,56,0,0,10,0};
+    static const Clip clip{72,13,56,0,0,0,0,0,10,0};
     return clip;
 }
 Pose Sample(ClipId, u32) { Pose p{}; p.deckUp.y = 1; return p; }

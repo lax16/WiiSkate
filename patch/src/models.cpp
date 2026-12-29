@@ -86,10 +86,17 @@ void Hide(ScnMdl* mdl) {
     }
 }
 
+// The clips are relative to the deck. Where the rider holds it up (Christ Air) the deck must rise and
+// the rider stay over the kart, instead of sinking below it. Metres.
+V3 HeldUp(const Pose& p) {
+    constexpr f32 kLowest = -0.15f; // no other clip has its feet lower
+    const f32 lift = Max(kLowest - Min(p.joint[kLeftFoot].y, p.joint[kRightFoot].y), 0.0f);
+    return {-p.joint[kHips].x * Min(lift, 1.0f), lift, 0};
+}
 // The kart's axes, over the ground under the kart -> the world.
 Mtx KartToWorld(const Skater& s, const Look& look) {
-    return MakeMtx({s.right * look.size.x, s.up * look.size.y, s.forward * look.size.z},
-                   s.position + s.up * (look.ground * look.size.y));
+    const M3 axes{s.right * look.size.x, s.up * look.size.y, s.forward * look.size.z};
+    return MakeMtx(axes, s.position + s.up * (look.ground * look.size.y) + axes * (HeldUp(s.pose) * look.rig.Scale()));
 }
 f32 DeckHeight(const Look& look) {
     return (kBoardTopToGround * kBoardSize - kBoardTop) * look.rig.Scale();

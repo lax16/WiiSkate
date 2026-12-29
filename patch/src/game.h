@@ -51,7 +51,8 @@ struct WPADCLStatus {
     u8 pad;
 };
 static_assert(sizeof(WPADCLStatus) == 0x38);
-enum : u16 { CLASSIC_BUTTON_A = 0x10, CLASSIC_BUTTON_B = 0x40, CLASSIC_TRIGGER_R = 0x200 };
+enum : u16 { CLASSIC_BUTTON_X = 0x0008, CLASSIC_BUTTON_A = 0x10, CLASSIC_BUTTON_Y = 0x20, CLASSIC_BUTTON_B = 0x40,
+             CLASSIC_TRIGGER_R = 0x200, CLASSIC_TRIGGER_L = 0x2000, CLASSIC_TRIGGER_ZL = 0x0080 };
 extern "C" void KPADGetUnifiedWpadStatus(s32 channel, WPADCLStatus* to, u32 count); // the latest first
 
 extern "C" {

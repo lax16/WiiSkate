@@ -13,4 +13,5 @@ inline void NormalizeGameCube(PADStatus& pad) {
     pad.substickX = axis(pad.substickX);
     pad.substickY = axis(pad.substickY);
     if (pad.triggerR >= 150) pad.button |= PAD_TRIGGER_R;
+    if (pad.triggerL >= 150) pad.button |= PAD_TRIGGER_L; // the other grab hand
 }

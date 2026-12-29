@@ -11,7 +11,11 @@ enum Joint {
 using ClipId = u32;
 enum : ClipId {
     kOllie = 0, kKickflip = 1, kHeelflip = 2, kNollie = 15, kNollieKickflip = 16, kNollieHeelflip = 17, kTricks = 30,
-    kRide = 0, kPush, kCrouch, kCrouchForward, kManual, kNoseManual, kMethod, kMelon, kCrossBone, kTweak,
+    kRide = 0, kPush, kCrouch, kCrouchForward, kManual, kNoseManual,
+    // Right trigger, then left trigger, in the order of the recorder's directions.
+    kMethod, kMelon, kCrossBone, kTweak, kTuckKnee, kNosebone, kStiffy, kTailbone,
+    // Both triggers.
+    kDoubleGrab, kCoffin, kChristAir,
     kFlick, kDoubleFlips = kFlick + kTricks,
     kDriftRight = kDoubleFlips + 4, kDriftLeft, kStand, kClips,
 };
@@ -27,6 +31,8 @@ struct Clip {
     u32 pop, landing; // frames; 0 = none
     u32 data;         // offset in the file
     u32 split;        // a stick still held here makes it the double flip; 0 = no
+    u32 loopStart, loopEnd; // grabs: repeat this while the grab is held; 0 = no loop
+    u32 outStart;     // grabs: after a release, play from here to the landing
     f32 points;
     u32 name;         // offset in the file
 };

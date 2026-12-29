@@ -11,7 +11,7 @@ struct ClipFile {
 static const ClipFile* g_clipFile;
 
 static bool Usable(const ClipFile& file, u32 length) {
-    if (length < sizeof(ClipFile) || file.magic != 0x434C5033 || file.count != kClips) { // "CLP3"
+    if (length < sizeof(ClipFile) || file.magic != 0x434C5034 || file.count != kClips) { // "CLP4"
         return false;
     }
     const Clip& last = file.clips[kClips - 1]; // its frames end the file

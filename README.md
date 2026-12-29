@@ -32,7 +32,12 @@ controller or a Classic Controller (Pro). 1 to 4 players. The board also rides w
 but tricks need the second stick.
 
 The table names the GameCube controller's sticks. On the Classic Controller the C-stick is the right
-stick and the control stick the left one; grabs and drifts work with B as well as R, as in the game.
+stick and the control stick the left one; grabs and drifts work with B as well as R, and ZL as well
+as L, as in the game. For Christ Air either B or Y is the B button; X is X for Coffin. The grab animations also play when the
+kart leaves a ramp; the game's own D-pad trick then shows the matching grab instead of the hidden kart
+animation. A held grab keeps looping its animation until the trigger is released; grabbing also stretches
+that ollie's air time so the longer grabs, especially Christ Air, can finish. After an ollie, Christ Air
+ends by itself just before the landing.
 
 | Move | Input |
 |---|---|
@@ -41,10 +46,14 @@ stick and the control stick the left one; grabs and drifts work with B as well a
 | Nollie versions | start with the C-stick up |
 | Double kickflip, heelflip | keep the C-stick where the flick ended |
 | 180 | hold the control stick fully left or right in the air |
-| Grabs | in the air: hold R and move the C-stick. GameCube accepts analog R from 150/255 or the digital click |
+| Grabs, right hand | in the air: hold R and move the C-stick (up: Melon, right: Method, left: Cross Bone, down: BS Tweak) |
+| Grabs, left hand | in the air: hold L and move the C-stick (up: Nosebone, right: Tuck Knee, left: Stiffy, down: Tailbone) |
+| Double Grab, Coffin | in the air: hold both triggers; add A and X for Coffin |
+| Christ Air | in the air: hold R and B; in the other stance (after a 180) L and B |
 | Manual, nose manual | hold the C-stick halfway down / up. You can start the hold in the air and land into a manual. Flick again for the next trick |
 | Drift | R as usual; the rider grabs the board |
 
+On the GameCube controller L and R count from 150/255 of the analog travel or with the digital click.
 WiiSkate scales the GameCube C-stick to full travel at radius 80. The main stick,
 the game's own inputs and Classic Controller calibration are unchanged.
 

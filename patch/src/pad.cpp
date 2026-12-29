@@ -75,9 +75,26 @@ const PADStatus* ClassicPad(u32 index) {
         pad.button |= PAD_BUTTON_A;
     }
     // The game drifts with either, and takes the analog trigger from 150 on.
-    if ((status.buttons & (CLASSIC_BUTTON_B | CLASSIC_TRIGGER_R)) || status.triggerR >= 150) {
+    if ((status.buttons & CLASSIC_TRIGGER_R) || status.triggerR >= 150) {
         pad.button |= PAD_TRIGGER_R;
     }
+    // L/ZL: the other grab hand.
+    if ((status.buttons & (CLASSIC_TRIGGER_L | CLASSIC_TRIGGER_ZL)) || status.triggerL >= 150) {
+        pad.button |= PAD_TRIGGER_L;
+    }
+    // B alone is the right trigger; together with a trigger it is Skate's B, as Y always is.
+    if (status.buttons & CLASSIC_BUTTON_B) {
+        pad.button |= pad.button & (PAD_TRIGGER_L | PAD_TRIGGER_R) ? PAD_BUTTON_B : PAD_TRIGGER_R;
+    }
+    // The face buttons Skate uses for Coffin and Christ Air.
+    if (status.buttons & CLASSIC_BUTTON_X) {
+        pad.button |= PAD_BUTTON_X;
+    }
+    if (status.buttons & CLASSIC_BUTTON_Y) {
+        pad.button |= PAD_BUTTON_B;
+    }
+    pad.triggerL = status.triggerL;
+    pad.triggerR = status.triggerR;
     return &pad;
 }
 
