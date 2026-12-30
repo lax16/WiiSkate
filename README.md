@@ -30,6 +30,10 @@ If the vehicle menu shows normal karts, `clips.bin` is missing or from another v
 Pick the *Skateboard* (Standard Kart S, M or L) in a Grand Prix or VS race, with a GameCube
 controller or a Classic Controller (Pro). 1 to 4 players. The board also rides with other controllers,
 but tricks need the second stick.
+The pause screen's picture of the controller shows which stick does the tricks.
+
+Peach, Daisy and Rosalina wear their biker suits on the board, because their dresses have no legs
+underneath. The suits come from the game's own files. On other karts they keep their dresses.
 
 The table names the GameCube controller's sticks. On the Classic Controller the C-stick is the right
 stick and the control stick the left one; grabs and drifts work with B as well as R, and ZL as well

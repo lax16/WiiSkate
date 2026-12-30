@@ -178,9 +178,7 @@ void PlaceDriver(const Skater& s, Look& look, ScnMdl* mdl) {
     }
     look.rig.AnimateLoose(mdl->World(), bones);
     for (u32 i = 0; i < look.rig.Bones(); ++i) {
-        if (look.rig.Uses(i)) {
-            mdl->World()[look.rig.MatrixId(i)] = bones[i];
-        }
+        mdl->World()[look.rig.MatrixId(i)] = bones[i];
     }
 }
 

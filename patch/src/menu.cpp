@@ -242,9 +242,7 @@ bool PlaceMenuModel(ScnMdl* mdl) {
         }
         v.rig.AnimateLoose(mdl->World(), bones);
         for (u32 i = 0; i < v.rig.Bones(); ++i) {
-            if (v.rig.Uses(i)) {
-                mdl->World()[v.rig.MatrixId(i)] = bones[i];
-            }
+            mdl->World()[v.rig.MatrixId(i)] = bones[i];
         }
         return true;
     }
