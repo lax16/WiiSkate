@@ -1,6 +1,6 @@
 # WiiSkate for Riivolution
 
-A patch for the original Mario Kart Wii (PAL, RMCP01) that turns the Standard Karts into a skateboard,
+A patch for the original Mario Kart Wii (PAL, RMCP01) that adds a skateboard as a new vehicle,
 with the tricks, animations and scoring of Skate 3.
 
 ![WiiSkate demo](img/wiiskate.webp)
@@ -23,14 +23,16 @@ You need Mario Kart Wii (PAL) and an Xbox 360 disc image of Skate 3 (tested: the
      *Start with Riivolution Patches* and enable *Skateboard*.
    - **Wii**: to the root of the SD card. Then enable *Skateboard* in Riivolution.
 
-If the vehicle menu shows normal karts, `clips.bin` is missing or from another version of the patch.
+If the vehicle menu has no *Skateboard*, `clips.bin` is missing or from another version of the patch.
 
 ## Play
 
 Pick the *Skateboard* in the vehicle menu, with a GameCube controller or a Classic Controller (Pro).
-In Grand Prix and VS it takes the place of the Standard Kart (S, M or L); in battle it is a third
-vehicle next to the Standard Kart and the Standard Bike. 1 to 4 players. The board also rides with
-other controllers, but tricks need the second stick.
+It is there in Grand Prix (every class), VS and battle, for 1 to 4 players, and replaces none of the
+game's vehicles: alone it has the top row, in battle it is between the kart and the bike, and in
+splitscreen it comes right after the first vehicle. It drives like the Standard Kart (S, M or L) of the
+character. Time Trials and online races have no skateboard. The board also rides with other
+controllers, but tricks need the second stick.
 The pause screen's picture of the controller shows which stick does the tricks, and its *Trick List*
 explains every trick with an animated picture of the stick movement (left and right turn the page, B goes back).
 

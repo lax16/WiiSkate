@@ -1,9 +1,7 @@
-// The Standard Karts look like what they are in the vehicle menu, a skateboard: name, button
-// picture and 3D preview with the character standing on it. A port of the PC version's
-// menu_board.cpp, which documents the game's structures. Only where picking one means skating:
-// single and multiplayer, Grand Prix and VS; Time Trials and online show the kart, and in battle the
-// skateboard is a vehicle of its own (battle.cpp). The mode
-// can change without a reload, so everything is undone when it no longer applies.
+// The skateboard in the vehicle menus (vehicles.cpp) is the Standard Kart for the game: here it gets
+// its name, button picture and 3D preview with the character standing on it. A port of the PC
+// version's menu_board.cpp, which documents the game's structures. The cursor moves between the kart
+// and the board without a reload, so everything can be undone.
 #include "board.h"
 #include "board_icon.h"
 #include "game.h"
@@ -17,18 +15,14 @@ u8* Layout_FindPane(void* layout, const char* name);
 u8* Pane_GetMaterial(u8* pane, u32 index);
 }
 
-namespace {
-
-bool MenuShowsSkateboard() {
+bool MenuCanSkate() {
     const u8* section = g_sectionManager ? At<u8*>(g_sectionManager, 0) : nullptr;
-    if (!g_racedata || !section || !ClipsValid()) {
-        return false;
-    }
-    const u32 id = At(section, 0);
-    return ((id >= 0x48 && id <= 0x4D) || id == 0x54) && ModeHasSkateboards(g_racedata + 0xC10);
+    const u32 id = section ? At(section, 0) : 0;
+    return g_racedata && ((id >= 0x48 && id <= 0x4D) || id == 0x54) && ClipsValid();
 }
+bool MenuShowsSkateboard() { return MenuCanSkate() && ModeHasSkateboards(g_racedata + 0xC10); }
 
-bool InBattle() { return At(g_racedata, 0xC10 + 0xB50) == 3; }
+namespace {
 
 // --- Name ---
 
@@ -119,7 +113,7 @@ struct View { // what a player sees on the vehicle page
     u32 rigPrint;
 };
 View g_views[kMaxPlayers];
-MenuBoard g_boards[kMaxPlayers + 1]; // a player's preview and button share the kart model
+MenuBoard g_boards[kMaxPlayers]; // a player's preview and button share the kart model
 Pose g_stance;
 u32 g_frame;
 
@@ -183,22 +177,26 @@ void UpdateView(View& v, u32 player, const u8* drivers, const u8* karts) {
     // director +0x04, vehicle +0x08, director of the button's picture +0x1C), selected +0x0C, loaded
     // +0x11, visible +0x12.
     const u8* slot = karts + 16 * player;
-    const u8* models = At<u8*>(slot, 0x08);
+    u8* models = At<u8*>(slot, 0x08);
     const s32 selected = At<s32>(slot, 0x0C);
     if (!slot[0x11] || !IsPointer(models)) {
         return;
     }
     for (s32 i = 0; i < karts[0x04]; ++i) {
-        const u8* model = models + 44 * i;
+        u8* model = models + 44 * i;
         if (At(model, 0x08) > 2) {
             continue;
         }
         const Pair kart = InstancesOf(At<u8*>(model, 0x04));
-        if (InBattle() && !ShowsSkateboard(player)) {
-            UndoFor(kart); // its button has the same model
+        // Preview and picture share the model: a kart until its picture has been made.
+        const bool picture = player == 0 && TakesBoardPicture(model);
+        const Pair icon = InstancesOf(At<u8*>(model, 0x1C));
+        const bool waiting = icon.mdl[0] && !(At<u16>(model, 0x24) & 1);
+        if (!picture && (waiting || !ShowsSkateboard(player))) {
+            UndoFor(kart);
             continue;
         }
-        if (const Pair icon = InstancesOf(At<u8*>(model, 0x1C)); icon.mdl[0]) {
+        if (picture && icon.mdl[0]) {
             v.iconBoard = BoardFor(icon.mdl[0]->Model());
             v.icon = v.iconBoard ? icon : Pair{};
         }
@@ -315,6 +313,7 @@ HOOK(0x8059E0E4, void*, MenuModelsDt, (void* self, s32 free)) {
     for (View& v : g_views) {
         v.rigModel = nullptr;
     }
+    ForgetVehiclePages();
     return MenuModelsDt_original(self, free);
 }
 
@@ -322,7 +321,7 @@ HOOK(0x8059E0E4, void*, MenuModelsDt, (void* self, s32 free)) {
 HOOK(0x805F8C88, s32, GetMsgId, (const u8* self, s32 id)) {
     for (const Range& range : kNames) {
         if (static_cast<u32>(id) - range.first < range.count) {
-            UpdateNames(self, MenuShowsSkateboard() && (!InBattle() || NamesSkateboard()));
+            UpdateNames(self, NamesSkateboard());
         }
     }
     return GetMsgId_original(self, id);

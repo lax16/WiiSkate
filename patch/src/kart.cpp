@@ -165,7 +165,11 @@ bool WantsSkateboard(u32 player) {
 #else
     const bool local = At(racer, 0x10) == 0;
 #endif
-    const bool picked = At(scenario, 0xB50) != 3 || PicksSkateboard(player);
+#ifdef WIISKATE_VEHICLE
+    const bool picked = true;
+#else
+    const bool picked = PicksSkateboard(player);
+#endif
     return local && At(racer, 0x8) <= 2 && ModeHasSkateboards(scenario) && picked && ClipsValid();
 }
 

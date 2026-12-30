@@ -25,7 +25,7 @@ Skater& SkaterOf(u32 player);
 
 // Single and multiplayer Grand Prix, VS and battle; not Time Trials, missions or online.
 bool ModeHasSkateboards(const u8* scenario);
-// Standard Kart S / M / L in one of them; in battle only if the player picked the skateboard.
+// Standard Kart S / M / L in one of them, picked as the skateboard.
 bool WantsSkateboard(u32 player);
 // tutorial.cpp: any local player, once the race's data is there.
 bool SomeoneSkates();
