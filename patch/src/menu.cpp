@@ -1,13 +1,19 @@
 // The Standard Karts look like what they are in the vehicle menu, a skateboard: name, button
 // picture and 3D preview with the character standing on it. A port of the PC version's
 // menu_board.cpp, which documents the game's structures. Only where picking one means skating:
-// single and multiplayer, Grand Prix and VS; Time Trials, battle and online show the kart. The mode
+// single and multiplayer, Grand Prix, VS and battle; Time Trials and online show the kart. The mode
 // can change without a reload, so everything is undone when it no longer applies.
 #include "board.h"
+#include "board_icon.h"
 #include "game.h"
 #include "hook.h"
 #include "rig.h"
 #include "skater.h"
+
+extern "C" {
+u8* Layout_FindPane(void* layout, const char* name);
+u8* Pane_GetMaterial(u8* pane, u32 index);
+}
 
 namespace {
 
@@ -17,17 +23,22 @@ bool MenuShowsSkateboard() {
         return false;
     }
     const u32 id = At(section, 0);
-    return ((id >= 0x48 && id <= 0x4D) || id == 0x54) && At(g_racedata, 0xC10 + 0xB50) <= 1;
+    return ((id >= 0x48 && id <= 0x4D) || id == 0x54) && ModeHasSkateboards(g_racedata + 0xC10);
 }
 
 // --- Name ---
 
-constexpr u32 kFirstName = 0x238C, kNames = 3; // Standard Kart S, M, L in Common.bmg
+// Messages in Common.bmg: Standard Kart S, M, L; and in battle, for the red and the blue team.
+struct Range {
+    u32 first, count;
+};
+constexpr Range kNames[] = {{0x238C, 3}, {9118, 6}};
+constexpr u32 kAllNames = 9;
 constexpr char16_t kText[] = u"Skateboard";
 
 struct Names {
     const u8* texts;
-    u32 before[kNames];
+    u32 before[kAllNames];
 };
 Names g_names[4]; // message files changed so far
 u32 g_nextNames;
@@ -42,22 +53,28 @@ void UpdateNames(const u8* holder, bool want) {
         return;
     }
     const u32 count = At<u16>(ids, 0);
-    u32 first = 0, end = count;
-    while (first < end) {
-        const u32 middle = (first + end) / 2;
-        if (At(ids, 8 + 4 * middle) < kFirstName) {
-            first = middle + 1;
-        } else {
-            end = middle;
+    const u32 ours = reinterpret_cast<u32>(kText) - reinterpret_cast<u32>(texts);
+    u32* entries[kAllNames];
+    u32 found = 0;
+    for (const Range& range : kNames) {
+        u32 first = 0, end = count;
+        while (first < end) {
+            const u32 middle = (first + end) / 2;
+            if (At(ids, 8 + 4 * middle) < range.first) {
+                first = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        if (first + range.count > count || At(ids, 8 + 4 * first) != range.first ||
+            At(ids, 8 + 4 * (first + range.count - 1)) != range.first + range.count - 1) {
+            return; // not the file with the vehicles
+        }
+        for (u32 i = 0; i < range.count; ++i) {
+            entries[found++] = &At(info, 8 + 8 * (first + i));
         }
     }
-    if (first + kNames > count || At(ids, 8 + 4 * first) != kFirstName ||
-        At(ids, 8 + 4 * (first + kNames - 1)) != kFirstName + kNames - 1) {
-        return; // not the file with the vehicles
-    }
-    const u32 ours = reinterpret_cast<u32>(kText) - reinterpret_cast<u32>(texts);
-    u32* entry = &At(info, 8 + 8 * first); // every second word is the next one's
-    if ((entry[0] == ours) == want) {
+    if ((*entries[0] == ours) == want) {
         return;
     }
     Names* names = nullptr;
@@ -65,8 +82,8 @@ void UpdateNames(const u8* holder, bool want) {
         names = n.texts == texts ? &n : names;
     }
     if (!want) {
-        for (u32 i = 0; names && i < kNames; ++i) {
-            entry[2 * i] = names->before[i];
+        for (u32 i = 0; names && i < kAllNames; ++i) {
+            *entries[i] = names->before[i];
         }
         return;
     }
@@ -74,9 +91,9 @@ void UpdateNames(const u8* holder, bool want) {
         names = &g_names[g_nextNames++ % 4];
         names->texts = texts;
     }
-    for (u32 i = 0; i < kNames; ++i) {
-        names->before[i] = entry[2 * i];
-        entry[2 * i] = ours;
+    for (u32 i = 0; i < kAllNames; ++i) {
+        names->before[i] = *entries[i];
+        *entries[i] = ours;
     }
     LOG("menu: the Standard Karts are called Skateboard\n");
 }
@@ -286,8 +303,40 @@ HOOK(0x8059E0E4, void*, MenuModelsDt, (void* self, s32 free)) {
 
 // BMGHolder::GetMsgId: the lookup before every text.
 HOOK(0x805F8C88, s32, GetMsgId, (const u8* self, s32 id)) {
-    if (id >= static_cast<s32>(kFirstName) && id < static_cast<s32>(kFirstName + kNames)) {
-        UpdateNames(self, MenuShowsSkateboard());
+    for (const Range& range : kNames) {
+        if (static_cast<u32>(id) - range.first < range.count) {
+            UpdateNames(self, MenuShowsSkateboard());
+        }
     }
     return GetMsgId_original(self, id);
+}
+
+// LayoutUIControl::SetPicturePane: `pane` gets the texture of the pane `picture`. In battle the vehicle
+// buttons are flat pictures, S / M / L_Kart_Red / _Blue: the control's own copy becomes the board's.
+HOOK(0x8063E0F0, void, SetPicturePane, (u8* self, const char* pane, const char* picture)) {
+    SetPicturePane_original(self, pane, picture);
+    if (!picture || !picture[0] || !(Same(picture + 1, "_Kart_Red") || Same(picture + 1, "_Kart_Blue")) || !MenuShowsSkateboard()) {
+        return;
+    }
+    alignas(32) static u16 blue[kBoardIconWidth * kBoardIconHeight];
+    const bool isBlue = picture[7] == 'B';
+    if (!blue[0]) {
+        for (u32 i = 0; i < kBoardIconWidth * kBoardIconHeight; ++i) { // red and blue change places
+            const u32 c = kBoardIcon[i];
+            blue[i] = static_cast<u16>(c & 0x8000 ? (c & 0x83E0) | (c & 31) << 10 | (c >> 10 & 31)
+                                                  : (c & 0x70F0) | (c & 15) << 8 | (c >> 8 & 15));
+        }
+        DCFlushRange(blue, sizeof(blue));
+        DCFlushRange(kBoardIcon, sizeof(kBoardIcon));
+    }
+    u8* target = Layout_FindPane(self + 0xA8, pane);
+    u8* material = target ? Pane_GetMaterial(target, 0) : nullptr;
+    // Its first texture, as in pause.cpp.
+    u8* texture = material ? At<u8*>(material, 0x40) : nullptr;
+    if (texture && texture[0x18] >> 4 == 5) {
+        At<const void*>(texture, 0x00) = isBlue ? blue : kBoardIcon;
+        At<u16>(texture, 0x08) = kBoardIconWidth;
+        At<u16>(texture, 0x0A) = kBoardIconHeight;
+        LOG("menu: %s shows a skateboard\n", picture);
+    }
 }

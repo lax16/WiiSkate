@@ -23,7 +23,9 @@ struct Skater {
 };
 Skater& SkaterOf(u32 player);
 
-// Standard Kart S / M / L in an offline Grand Prix or VS race.
+// Single and multiplayer Grand Prix, VS and battle; not Time Trials, missions or online.
+bool ModeHasSkateboards(const u8* scenario);
+// Standard Kart S / M / L in one of them.
 bool WantsSkateboard(u32 player);
 // tutorial.cpp: any local player, once the race's data is there.
 bool SomeoneSkates();

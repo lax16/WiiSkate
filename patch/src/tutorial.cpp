@@ -128,7 +128,7 @@ u32 g_sheet;
 // Pages::RaceMenu: manipulators +0x11C, buttons +0x48 (0x254 bytes each).
 constexpr u32 kManipulators = 0x11C, kButtons = 0x48, kButton = 0x254;
 constexpr u32 kButtonId = 0x240;
-constexpr u32 kSpareVariant = 2, kOurId = kSpareVariant; // "ButtonRestart"; Grand Prix and VS have no such button
+constexpr u32 kSpareVariant = 2, kOurId = kSpareVariant; // "ButtonRestart"; Grand Prix, VS and battle have no such button
 constexpr s32 kSoundMove = 7;
 
 u8* Button(u32 i) { return At<u8*>(g_page, kButtons) + i * kButton; }
@@ -141,7 +141,8 @@ void Turn(s32 by, u32 player) {
 
 // --- The button ---
 
-constexpr u32 kGrandPrixPause = 0x808BDDF0, kVsPause = 0x808BDD74; // virtual tables
+constexpr u32 kGrandPrixPause = 0x808BDDF0, kVsPause = 0x808BDD74, kBattlePause = 0x808BDCF8; // virtual tables
+bool HasTrickList(u32 table) { return table == kGrandPrixPause || table == kVsPause || table == kBattlePause; }
 constexpr u32 kVariants[3] = {0, kSpareVariant, 1};               // continue, ours, quit
 FreeText g_label;
 
@@ -329,9 +330,10 @@ bool SomeoneSkates() {
 }
 
 void InstallTutorial() {
-    static constexpr u32 kTables[] = {kGrandPrixPause, kVsPause};
-    static constexpr u32 kCounts[] = {0x806333E8, 0x80633340}, kArrays[] = {0x806333DC, 0x80633334};
-    for (u32 i = 0; i < 2; ++i) {
+    static constexpr u32 kTables[] = {kGrandPrixPause, kVsPause, kBattlePause};
+    static constexpr u32 kCounts[] = {0x806333E8, 0x80633340, 0x8063327C};
+    static constexpr u32 kArrays[] = {0x806333DC, 0x80633334, 0x80633270};
+    for (u32 i = 0; i < 3; ++i) {
         u32& count = At(reinterpret_cast<void*>(kTables[i]), 0x6C);
         u32& variants = At(reinterpret_cast<void*>(kTables[i]), 0x70);
         if (count != kCounts[i] || variants != kArrays[i]) {
@@ -348,7 +350,7 @@ HOOK(0x80858D60, void, RaceMenuInit, (u8* page)) {
     CloseOverlay();
     RaceMenuInit_original(page);
     const u32 table = At(page, 0);
-    if ((table == kGrandPrixPause || table == kVsPause) && At(page, 0x54) == 3) {
+    if (HasTrickList(table) && At(page, 0x54) == 3) {
         AddButton(page);
     }
 }
@@ -362,7 +364,7 @@ HOOK(0x80859A2C, void, RaceMenuActivate, (u8* page)) {
 // Pages::RaceMenu::OnButtonClick
 HOOK(0x8085A0F4, void, RaceMenuClick, (u8* page, u8* button, u32 player)) {
     const u32 table = At(page, 0);
-    if (page == g_page && (table == kGrandPrixPause || table == kVsPause) && At(button, kButtonId) == kOurId) {
+    if (page == g_page && HasTrickList(table) && At(button, kButtonId) == kOurId) {
         PushButton_SetSelectionSoundId(button, 0);
         OpenOverlay({g_page, kManipulators, Button(0), DrawList, PressInList});
         LOG("trick list opened\n");

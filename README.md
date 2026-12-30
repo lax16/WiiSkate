@@ -27,7 +27,7 @@ If the vehicle menu shows normal karts, `clips.bin` is missing or from another v
 
 ## Play
 
-Pick the *Skateboard* (Standard Kart S, M or L) in a Grand Prix or VS race, with a GameCube
+Pick the *Skateboard* (Standard Kart S, M or L) in a Grand Prix, VS race or battle, with a GameCube
 controller or a Classic Controller (Pro). 1 to 4 players. The board also rides with other controllers,
 but tricks need the second stick.
 The pause screen's picture of the controller shows which stick does the tricks, and its *Trick List*

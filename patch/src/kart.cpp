@@ -151,6 +151,11 @@ bool InBullet(const u8* state) { return At(state, 0xC) & 0x8000000; }
 
 } // namespace
 
+bool ModeHasSkateboards(const u8* scenario) {
+    const u32 mode = At(scenario, 0xB50); // 0 Grand Prix, 1 VS, 3 battle
+    return mode <= 1 || mode == 3;
+}
+
 bool WantsSkateboard(u32 player) {
     const u8* scenario = g_racedata + 0x20;
     const u8* racer = scenario + 0x8 + player * 0xF0;
@@ -159,7 +164,7 @@ bool WantsSkateboard(u32 player) {
 #else
     const bool local = At(racer, 0x10) == 0;
 #endif
-    return local && At(racer, 0x8) <= 2 && At(scenario, 0xB50) <= 1 && ClipsValid();
+    return local && At(racer, 0x8) <= 2 && ModeHasSkateboards(scenario) && ClipsValid();
 }
 
 namespace {
