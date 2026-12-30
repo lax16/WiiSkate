@@ -25,6 +25,10 @@ Skater& SkaterOf(u32 player);
 
 // Standard Kart S / M / L in an offline Grand Prix or VS race.
 bool WantsSkateboard(u32 player);
+// tutorial.cpp: any local player, once the race's data is there.
+bool SomeoneSkates();
+// The trick list on the pause screen.
+void InstallTutorial();
 
 // models.cpp: the race's models are gone or new.
 void ForgetModels();
