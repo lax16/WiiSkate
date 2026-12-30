@@ -23,8 +23,27 @@ struct Skater {
 };
 Skater& SkaterOf(u32 player);
 
-// Standard Kart S / M / L in an offline Grand Prix or VS race.
+// Single and multiplayer Grand Prix, VS and battle; not Time Trials, missions or online.
+bool ModeHasSkateboards(const u8* scenario);
+// Standard Kart S / M / L in one of them, picked as the skateboard.
 bool WantsSkateboard(u32 player);
+// tutorial.cpp: any local player, once the race's data is there.
+bool SomeoneSkates();
+// The trick list on the pause screen.
+void InstallTutorial();
+
+// settings.cpp: chosen per licence, on the licence settings page.
+struct Settings {
+    bool bloom, speedometer, inputDisplay, instantMenus;
+};
+const Settings& CurrentSettings();
+// The settings' button on that page.
+void InstallSettings();
+
+// display.cpp: speedometer and input display, drawn with this control of the race's HUD.
+void SetRaceDisplay(u32 slot, u8* control);
+void ForgetRaceDisplay();
+void DrawRaceDisplay(const u8* control);
 
 // models.cpp: the race's models are gone or new.
 void ForgetModels();

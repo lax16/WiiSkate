@@ -35,18 +35,6 @@ alignas(32) u8 g_layout[0x1600];
 alignas(4) u8 g_info[0x100], g_mii[0x100];
 bool g_extended;
 
-bool SomeoneSkates() {
-    if (!g_racedata || !g_raceManager) {
-        return false;
-    }
-    for (u32 p = 0; p < kMaxPlayers; ++p) {
-        if (WantsSkateboard(p)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void Copy(u8* to, const u8* from, u32 size) {
     for (u32 i = 0; i < size; ++i) {
         to[i] = from[i];

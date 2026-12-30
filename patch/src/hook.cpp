@@ -37,12 +37,21 @@ static u32 Branch(u32 from, u32 to) {
     return 0x48000000 | ((to - from) & 0x03FFFFFC);
 }
 
+bool Patch(u32 address, u32 expected, u32 instruction) {
+    if (*reinterpret_cast<u32*>(address) != expected) {
+        return false;
+    }
+    Write(address, instruction);
+    return true;
+}
+
 void InstallHooks() {
     for (const Hook* h = __hooks_start; h != __hooks_end; ++h) {
         const u32 first = *reinterpret_cast<u32*>(h->address);
-        // stwu r1, or BMGHolder::GetMsgId's lwz r5, 0x10(r3): both can move. Anything else: another
+        // stwu r1, or the first ones of BMGHolder::GetMsgId and UpDownControl::SelectInitial (lwz r5,
+        // 0x10(r3); stw r4, 0x208(r3)): they can move. Anything else: another
         // mod was here first, or not this game version.
-        if (first >> 16 != 0x9421 && first != 0x80A30010) {
+        if (first >> 16 != 0x9421 && first != 0x80A30010 && first != 0x90830208) {
             OSReport("[skate] %08x starts with %08x: not hooked\n", h->address, first);
             continue;
         }

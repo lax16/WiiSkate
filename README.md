@@ -1,6 +1,6 @@
 # WiiSkate for Riivolution
 
-A patch for the original Mario Kart Wii (PAL, RMCP01) that turns the Standard Karts into a skateboard,
+A patch for the original Mario Kart Wii (PAL, RMCP01) that adds a skateboard as a new vehicle,
 with the tricks, animations and scoring of Skate 3.
 
 ![WiiSkate demo](img/wiiskate.webp)
@@ -23,14 +23,28 @@ You need Mario Kart Wii (PAL) and an Xbox 360 disc image of Skate 3 (tested: the
      *Start with Riivolution Patches* and enable *Skateboard*.
    - **Wii**: to the root of the SD card. Then enable *Skateboard* in Riivolution.
 
-If the vehicle menu shows normal karts, `clips.bin` is missing or from another version of the patch.
+If the vehicle menu has no *Skateboard*, `clips.bin` is missing or from another version of the patch.
 
 ## Play
 
-Pick the *Skateboard* (Standard Kart S, M or L) in a Grand Prix or VS race, with a GameCube
-controller or a Classic Controller (Pro). 1 to 4 players. The board also rides with other controllers,
-but tricks need the second stick.
-The pause screen's picture of the controller shows which stick does the tricks.
+Pick the *Skateboard* in the vehicle menu, with a GameCube controller or a Classic Controller (Pro).
+It is there in Grand Prix (every class), VS and battle, for 1 to 4 players, and replaces none of the
+game's vehicles: alone it has the top row, in battle it is between the kart and the bike, and in
+splitscreen it comes right after the first vehicle. It drives like the Standard Kart (S, M or L) of the
+character. Time Trials and online races have no skateboard. The board also rides with other
+controllers, but tricks need the second stick.
+The pause screen's picture of the controller shows which stick does the tricks, and its *Trick List*
+explains every trick with an animated picture of the stick movement (left and right turn the page, B goes back).
+
+*Licence Settings* in the main menu (the Mii at the top right) has *WiiSkate Settings*. They are kept for each licence, in
+a small file (`wiiskate.dat`) next to the game's save file:
+
+| Setting | Default | |
+|---|---|---|
+| Bloom | off | the game's glow around bright things |
+| Speedometer | off | the kart's speed during a race |
+| Input Display | off | sticks and buttons during a race; on a normal kart the D-pad instead of the trick stick |
+| Instant Menus | off | menu pages appear without sliding in and out |
 
 Peach, Daisy and Rosalina wear their biker suits on the board, because their dresses have no legs
 underneath. The suits come from the game's own files. On other karts they keep their dresses.

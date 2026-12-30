@@ -1,6 +1,6 @@
 // The trick's name and points in the race HUD: a port of the PC version's hud_text.cpp, which
 // documents the controls. Two controls from the game's own files are added as children of the race
-// time (splitscreen: the lap counter), so they slide, draw and disappear with it.
+// time (splitscreen: the lap counter, in battle the points), so they slide, draw and disappear with it.
 #include "game.h"
 #include "hook.h"
 #include "mdl.h"
@@ -92,7 +92,13 @@ void Build(u8* parent, u32 slot) {
             size *= 0.75f;
         }
     }
+    const f32 feed = size;
     y += kHeight * part;
+    // The children also get the parent's scale: the points' is larger than the lap counter's.
+    if (screens > 1 && At(g_racedata, 0x20 + 0xB50) == 3) {
+        constexpr f32 kLapScale = 0.7f;
+        size *= kLapScale / Max(At<f32>(parent, 0x10), 0.1f);
+    }
 
     UIControl_InitControlGroup(parent, 2);
     for (u32 i = 0; i < 2; ++i) {
@@ -118,7 +124,7 @@ void Build(u8* parent, u32 slot) {
             }
         }
         At<f32>(c, 0x04) = At<f32>(c, 0x1C) = x;
-        At<f32>(c, 0x08) = At<f32>(c, 0x20) = y - 46.0f * size * static_cast<f32>(i);
+        At<f32>(c, 0x08) = At<f32>(c, 0x20) = y - 46.0f * feed * static_cast<f32>(i);
         static constexpr u32 kScales[] = {0x10, 0x14, 0x28, 0x2C};
         for (const u32 o : kScales) {
             At<f32>(c, o) *= size;
@@ -166,6 +172,7 @@ void ForgetHud() {
 HOOK(0x807F842C, u32, RaceTimeLoad, (u8* self, const char* variant, u32 slot, u32 d, u32 e)) {
     const u32 result = RaceTimeLoad_original(self, variant, slot, d, e);
     if (Screens() <= 1) {
+        SetRaceDisplay(slot, self);
         Build(self, slot);
     }
     return result;
@@ -175,9 +182,19 @@ HOOK(0x807F842C, u32, RaceTimeLoad, (u8* self, const char* variant, u32 slot, u3
 HOOK(0x807EF8D0, u32, RaceLapLoad, (u8* self, const char* variant, u32 slot, u32 d, u32 e)) {
     const u32 result = RaceLapLoad_original(self, variant, slot, d, e);
     if (Screens() > 1) {
+        SetRaceDisplay(slot, self);
         Build(self, slot);
     }
     return result;
+}
+
+// CtrlRaceBattlePoint::Load: battles in splitscreen have one time for all and no laps
+HOOK(0x807ED1F0, void, BattlePointLoad, (u8* self, const char* variant, u32 slot)) {
+    BattlePointLoad_original(self, variant, slot);
+    if (Screens() > 1) {
+        SetRaceDisplay(slot, self);
+        Build(self, slot);
+    }
 }
 
 // LayoutUIControl::Update

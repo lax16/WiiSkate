@@ -1,33 +1,42 @@
-// The Standard Karts look like what they are in the vehicle menu, a skateboard: name, button
-// picture and 3D preview with the character standing on it. A port of the PC version's
-// menu_board.cpp, which documents the game's structures. Only where picking one means skating:
-// single and multiplayer, Grand Prix and VS; Time Trials, battle and online show the kart. The mode
-// can change without a reload, so everything is undone when it no longer applies.
+// The skateboard in the vehicle menus (vehicles.cpp) is the Standard Kart for the game: here it gets
+// its name, button picture and 3D preview with the character standing on it. A port of the PC
+// version's menu_board.cpp, which documents the game's structures. The cursor moves between the kart
+// and the board without a reload, so everything can be undone.
 #include "board.h"
+#include "board_icon.h"
 #include "game.h"
 #include "hook.h"
+#include "menu.h"
 #include "rig.h"
 #include "skater.h"
 
-namespace {
-
-bool MenuShowsSkateboard() {
-    const u8* section = g_sectionManager ? At<u8*>(g_sectionManager, 0) : nullptr;
-    if (!g_racedata || !section || !ClipsValid()) {
-        return false;
-    }
-    const u32 id = At(section, 0);
-    return ((id >= 0x48 && id <= 0x4D) || id == 0x54) && At(g_racedata, 0xC10 + 0xB50) <= 1;
+extern "C" {
+u8* Layout_FindPane(void* layout, const char* name);
+u8* Pane_GetMaterial(u8* pane, u32 index);
 }
+
+bool MenuCanSkate() {
+    const u8* section = g_sectionManager ? At<u8*>(g_sectionManager, 0) : nullptr;
+    const u32 id = section ? At(section, 0) : 0;
+    return g_racedata && ((id >= 0x48 && id <= 0x4D) || id == 0x54) && ClipsValid();
+}
+bool MenuShowsSkateboard() { return MenuCanSkate() && ModeHasSkateboards(g_racedata + 0xC10); }
+
+namespace {
 
 // --- Name ---
 
-constexpr u32 kFirstName = 0x238C, kNames = 3; // Standard Kart S, M, L in Common.bmg
+// Messages in Common.bmg: Standard Kart S, M, L; and in battle, for the red and the blue team.
+struct Range {
+    u32 first, count;
+};
+constexpr Range kNames[] = {{0x238C, 3}, {9118, 6}};
+constexpr u32 kAllNames = 9;
 constexpr char16_t kText[] = u"Skateboard";
 
 struct Names {
     const u8* texts;
-    u32 before[kNames];
+    u32 before[kAllNames];
 };
 Names g_names[4]; // message files changed so far
 u32 g_nextNames;
@@ -42,22 +51,28 @@ void UpdateNames(const u8* holder, bool want) {
         return;
     }
     const u32 count = At<u16>(ids, 0);
-    u32 first = 0, end = count;
-    while (first < end) {
-        const u32 middle = (first + end) / 2;
-        if (At(ids, 8 + 4 * middle) < kFirstName) {
-            first = middle + 1;
-        } else {
-            end = middle;
+    const u32 ours = reinterpret_cast<u32>(kText) - reinterpret_cast<u32>(texts);
+    u32* entries[kAllNames];
+    u32 found = 0;
+    for (const Range& range : kNames) {
+        u32 first = 0, end = count;
+        while (first < end) {
+            const u32 middle = (first + end) / 2;
+            if (At(ids, 8 + 4 * middle) < range.first) {
+                first = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        if (first + range.count > count || At(ids, 8 + 4 * first) != range.first ||
+            At(ids, 8 + 4 * (first + range.count - 1)) != range.first + range.count - 1) {
+            return; // not the file with the vehicles
+        }
+        for (u32 i = 0; i < range.count; ++i) {
+            entries[found++] = &At(info, 8 + 8 * (first + i));
         }
     }
-    if (first + kNames > count || At(ids, 8 + 4 * first) != kFirstName ||
-        At(ids, 8 + 4 * (first + kNames - 1)) != kFirstName + kNames - 1) {
-        return; // not the file with the vehicles
-    }
-    const u32 ours = reinterpret_cast<u32>(kText) - reinterpret_cast<u32>(texts);
-    u32* entry = &At(info, 8 + 8 * first); // every second word is the next one's
-    if ((entry[0] == ours) == want) {
+    if ((*entries[0] == ours) == want) {
         return;
     }
     Names* names = nullptr;
@@ -65,8 +80,8 @@ void UpdateNames(const u8* holder, bool want) {
         names = n.texts == texts ? &n : names;
     }
     if (!want) {
-        for (u32 i = 0; names && i < kNames; ++i) {
-            entry[2 * i] = names->before[i];
+        for (u32 i = 0; names && i < kAllNames; ++i) {
+            *entries[i] = names->before[i];
         }
         return;
     }
@@ -74,9 +89,9 @@ void UpdateNames(const u8* holder, bool want) {
         names = &g_names[g_nextNames++ % 4];
         names->texts = texts;
     }
-    for (u32 i = 0; i < kNames; ++i) {
-        names->before[i] = entry[2 * i];
-        entry[2 * i] = ours;
+    for (u32 i = 0; i < kAllNames; ++i) {
+        names->before[i] = *entries[i];
+        *entries[i] = ours;
     }
     LOG("menu: the Standard Karts are called Skateboard\n");
 }
@@ -98,7 +113,7 @@ struct View { // what a player sees on the vehicle page
     u32 rigPrint;
 };
 View g_views[kMaxPlayers];
-MenuBoard g_boards[kMaxPlayers + 1]; // a player's preview and button share the kart model
+MenuBoard g_boards[kMaxPlayers]; // a player's preview and button share the kart model
 Pose g_stance;
 u32 g_frame;
 
@@ -135,6 +150,15 @@ const MenuBoard* BoardFor(Mdl0* model) {
     return made ? free : nullptr;
 }
 
+// The model is a kart again.
+void UndoFor(const Pair& kart) {
+    for (MenuBoard& b : g_boards) {
+        if (kart.mdl[0] && b.Model() == kart.mdl[0]->Model()) {
+            b.Undo();
+        }
+    }
+}
+
 // Tells drivers apart that are loaded to the same address.
 u32 PrintOf(const Mdl0* model) {
     const u32 bones = Count(model->Section(Mdl0::kBones));
@@ -153,21 +177,29 @@ void UpdateView(View& v, u32 player, const u8* drivers, const u8* karts) {
     // director +0x04, vehicle +0x08, director of the button's picture +0x1C), selected +0x0C, loaded
     // +0x11, visible +0x12.
     const u8* slot = karts + 16 * player;
-    const u8* models = At<u8*>(slot, 0x08);
+    u8* models = At<u8*>(slot, 0x08);
     const s32 selected = At<s32>(slot, 0x0C);
     if (!slot[0x11] || !IsPointer(models)) {
         return;
     }
     for (s32 i = 0; i < karts[0x04]; ++i) {
-        const u8* model = models + 44 * i;
+        u8* model = models + 44 * i;
         if (At(model, 0x08) > 2) {
             continue;
         }
-        if (const Pair icon = InstancesOf(At<u8*>(model, 0x1C)); icon.mdl[0]) {
+        const Pair kart = InstancesOf(At<u8*>(model, 0x04));
+        // Preview and picture share the model: a kart until its picture has been made.
+        const bool picture = player == 0 && TakesBoardPicture(model);
+        const Pair icon = InstancesOf(At<u8*>(model, 0x1C));
+        const bool waiting = icon.mdl[0] && !(At<u16>(model, 0x24) & 1);
+        if (!picture && (waiting || !ShowsSkateboard(player))) {
+            UndoFor(kart);
+            continue;
+        }
+        if (picture && icon.mdl[0]) {
             v.iconBoard = BoardFor(icon.mdl[0]->Model());
             v.icon = v.iconBoard ? icon : Pair{};
         }
-        const Pair kart = InstancesOf(At<u8*>(model, 0x04));
         if (kart.mdl[0] && (v.board = BoardFor(kart.mdl[0]->Model())) && i == selected) {
             v.kart = kart;
         }
@@ -281,13 +313,38 @@ HOOK(0x8059E0E4, void*, MenuModelsDt, (void* self, s32 free)) {
     for (View& v : g_views) {
         v.rigModel = nullptr;
     }
+    ForgetVehiclePages();
     return MenuModelsDt_original(self, free);
 }
 
 // BMGHolder::GetMsgId: the lookup before every text.
 HOOK(0x805F8C88, s32, GetMsgId, (const u8* self, s32 id)) {
-    if (id >= static_cast<s32>(kFirstName) && id < static_cast<s32>(kFirstName + kNames)) {
-        UpdateNames(self, MenuShowsSkateboard());
+    for (const Range& range : kNames) {
+        if (static_cast<u32>(id) - range.first < range.count) {
+            UpdateNames(self, NamesSkateboard());
+        }
     }
     return GetMsgId_original(self, id);
+}
+
+void ShowBoardIcon(u8* control, const char* pane, bool isBlue) {
+    alignas(32) static u16 blue[kBoardIconWidth * kBoardIconHeight];
+    if (!blue[0]) {
+        for (u32 i = 0; i < kBoardIconWidth * kBoardIconHeight; ++i) { // red and blue change places
+            const u32 c = kBoardIcon[i];
+            blue[i] = static_cast<u16>(c & 0x8000 ? (c & 0x83E0) | (c & 31) << 10 | (c >> 10 & 31)
+                                                  : (c & 0x70F0) | (c & 15) << 8 | (c >> 8 & 15));
+        }
+        DCFlushRange(blue, sizeof(blue));
+        DCFlushRange(kBoardIcon, sizeof(kBoardIcon));
+    }
+    u8* target = Layout_FindPane(control + 0xA8, pane);
+    u8* material = target ? Pane_GetMaterial(target, 0) : nullptr;
+    // Its first texture, as in pause.cpp; the control's own copy.
+    u8* texture = material ? At<u8*>(material, 0x40) : nullptr;
+    if (texture && texture[0x18] >> 4 == 5) {
+        At<const void*>(texture, 0x00) = isBlue ? blue : kBoardIcon;
+        At<u16>(texture, 0x08) = kBoardIconWidth;
+        At<u16>(texture, 0x0A) = kBoardIconHeight;
+    }
 }
