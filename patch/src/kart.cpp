@@ -1010,5 +1010,6 @@ HOOK(0x8058FDD4, void*, ManagerDt, (void* self, s32 free)) {
     }
     ForgetModels();
     ForgetHud();
+    ForgetRaceDisplay();
     return ManagerDt_original(self, free);
 }

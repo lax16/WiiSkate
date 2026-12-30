@@ -165,6 +165,11 @@ void Begin(const Mtx& view, void* font) {
     SetUp(false);
 }
 
+void End() { // as in Section::Draw; the rest every material of a layout sets itself
+    GXSetZMode(1, 3, 1);
+    GXSetCullMode(2);
+}
+
 void Box(f32 left, f32 bottom, f32 right, f32 top, Colour c) {
     SetUp(false);
     GXBegin(kQuads, kFormat, 4);

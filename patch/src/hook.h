@@ -29,3 +29,5 @@ struct Hook {
     extern "C" RESULT NAME##_body PARAMETERS
 
 void InstallHooks();
+// One instruction, if the game has the expected one there.
+bool Patch(u32 address, u32 expected, u32 instruction);

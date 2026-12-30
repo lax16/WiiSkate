@@ -37,6 +37,14 @@ static u32 Branch(u32 from, u32 to) {
     return 0x48000000 | ((to - from) & 0x03FFFFFC);
 }
 
+bool Patch(u32 address, u32 expected, u32 instruction) {
+    if (*reinterpret_cast<u32*>(address) != expected) {
+        return false;
+    }
+    Write(address, instruction);
+    return true;
+}
+
 void InstallHooks() {
     for (const Hook* h = __hooks_start; h != __hooks_end; ++h) {
         const u32 first = *reinterpret_cast<u32*>(h->address);

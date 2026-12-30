@@ -30,6 +30,19 @@ bool SomeoneSkates();
 // The trick list on the pause screen.
 void InstallTutorial();
 
+// settings.cpp: chosen per licence, on the licence settings page.
+struct Settings {
+    bool bloom, speedometer, inputDisplay, instantMenus;
+};
+const Settings& CurrentSettings();
+// The settings' button on that page.
+void InstallSettings();
+
+// display.cpp: speedometer and input display, drawn with this control of the race's HUD.
+void SetRaceDisplay(u32 slot, u8* control);
+void ForgetRaceDisplay();
+void DrawRaceDisplay(const u8* control);
+
 // models.cpp: the race's models are gone or new.
 void ForgetModels();
 // The board's wheels on the road, game units from the kart's origin; false until it was drawn.

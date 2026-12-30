@@ -11,6 +11,8 @@ struct Colour {
 // Between two controls of a layout: `view` is the screen's own matrix (nw4r::lyt::DrawInfo +0x04), `font` one
 // of the game's (nw4r::ut::Font).
 void Begin(const Mtx& view, void* font);
+// Always afterwards: what the game sets only once a frame, before all its layouts.
+void End();
 
 void Box(f32 left, f32 bottom, f32 right, f32 top, Colour c);
 void Disc(f32 x, f32 y, f32 radius, Colour c);

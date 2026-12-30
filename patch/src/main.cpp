@@ -12,5 +12,6 @@ extern "C" __attribute__((section(".entry"))) void Init(Heap* heap) {
     ForgetModels();
     InstallHooks();
     InstallTutorial();
+    InstallSettings();
     OSReport("[skate] ready\n");
 }

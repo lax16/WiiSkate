@@ -166,6 +166,7 @@ void ForgetHud() {
 HOOK(0x807F842C, u32, RaceTimeLoad, (u8* self, const char* variant, u32 slot, u32 d, u32 e)) {
     const u32 result = RaceTimeLoad_original(self, variant, slot, d, e);
     if (Screens() <= 1) {
+        SetRaceDisplay(slot, self);
         Build(self, slot);
     }
     return result;
@@ -175,6 +176,7 @@ HOOK(0x807F842C, u32, RaceTimeLoad, (u8* self, const char* variant, u32 slot, u3
 HOOK(0x807EF8D0, u32, RaceLapLoad, (u8* self, const char* variant, u32 slot, u32 d, u32 e)) {
     const u32 result = RaceLapLoad_original(self, variant, slot, d, e);
     if (Screens() > 1) {
+        SetRaceDisplay(slot, self);
         Build(self, slot);
     }
     return result;

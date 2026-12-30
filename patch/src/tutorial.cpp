@@ -1,22 +1,17 @@
 // The trick list: a third button on the pause screen of Grand Prix and VS races ("Trick List") opens pages
 // that show every trick, what it is and how to move the stick for it. The button is one that the game's
-// layout file has but the page does not use. While the list is open the page's own controls are
-// neither drawn nor operated; the list is drawn in their place.
+// layout file has but the page does not use.
 #include "draw.h"
 #include "game.h"
 #include "hook.h"
-#include "mdl.h"
+#include "overlay.h"
 #include "skater.h"
 #include "stick_path.h"
 
 extern "C" {
-u32 SCGetAspectRatio(); // 1 = 16:9
-void* FontMgr_GetFont(void* self, const char* name); // null: there is no such font
-extern void* g_fontMgr; // Text::FontMgr*
 void LayoutUIControl_SetTextBoxMessage(u8* self, const char* pane, u32 message, const void* info);
 void UIControl_PlaySound(void* self, s32 sound, s32 player);
 void PushButton_SetSelectionSoundId(u8* self, s32 sound);
-void* SectionPad_GetControllerHolder(void* self, u32 player);
 }
 
 namespace {
@@ -128,11 +123,10 @@ constexpr u32 kSheetCount = sizeof(kSheets) / sizeof(Sheet);
 // --- State ---
 
 u8* g_page; // Pages::RaceMenu with our button; while the list is open it cannot go away
-bool g_open;
-u32 g_sheet, g_time; // frames since the page was turned
+u32 g_sheet;
 
-// Pages::RaceMenu: manipulators +0x11C, controls +0x24, buttons +0x48 (0x254 bytes each).
-constexpr u32 kManipulators = 0x11C, kControls = 0x24, kButtons = 0x48, kButton = 0x254;
+// Pages::RaceMenu: manipulators +0x11C, buttons +0x48 (0x254 bytes each).
+constexpr u32 kManipulators = 0x11C, kButtons = 0x48, kButton = 0x254;
 constexpr u32 kButtonId = 0x240;
 constexpr u32 kSpareVariant = 2, kOurId = kSpareVariant; // "ButtonRestart"; Grand Prix and VS have no such button
 constexpr s32 kSoundMove = 7;
@@ -141,16 +135,15 @@ u8* Button(u32 i) { return At<u8*>(g_page, kButtons) + i * kButton; }
 
 void Turn(s32 by, u32 player) {
     g_sheet = (g_sheet + kSheetCount + static_cast<u32>(by)) % kSheetCount;
-    g_time = 0;
+    ResetOverlayTime();
     UIControl_PlaySound(Button(1), kSoundMove, static_cast<s32>(player));
 }
 
 // --- The button ---
 
-constexpr char16_t kLabel[] = u"Trick List";
 constexpr u32 kGrandPrixPause = 0x808BDDF0, kVsPause = 0x808BDD74; // virtual tables
 constexpr u32 kVariants[3] = {0, kSpareVariant, 1};               // continue, ours, quit
-alignas(4) u8 g_info[0x100], g_mii[0x100];
+FreeText g_label;
 
 const u32* PauseVariants(void*) {
     static constexpr u32 kGame[2] = {0, 1};
@@ -164,21 +157,11 @@ void AddButton(u8* page) {
     const bool split = g_racedata[0x20 + 0x5] > 1;
     const f32 first = split ? 75.0f : -66.0f, step = split ? 75.0f : 56.0f, size = split ? 1.0f : 0.8f;
     for (u32 i = 0; i < 3; ++i) {
-        u8* b = Button(i);
-        At<f32>(b, 0x08) = At<f32>(b, 0x20) = first - step * static_cast<f32>(i);
-        static constexpr u32 kScales[] = {0x10, 0x14, 0x28, 0x2C};
-        for (const u32 o : kScales) {
-            At<f32>(b, o) *= size;
-        }
+        PlaceControl(Button(i), first - step * static_cast<f32>(i), size);
     }
-    // As in hud.cpp: the message that is nothing but a Mii's name, which is our text.
-    for (u32 i = 0; i < sizeof(kLabel) / 2; ++i) {
-        At<u16>(g_mii, 0x68 + 2 * i) = kLabel[i];
-    }
-    g_mii[0xA4] = 1;
-    At<u8*>(g_info, 0x48) = g_mii;
-    LayoutUIControl_SetTextBoxMessage(Button(1), "text", 9501, g_info);
-    LayoutUIControl_SetTextBoxMessage(Button(1), "text_light_01", 9501, g_info);
+    g_label.Set("Trick List");
+    LayoutUIControl_SetTextBoxMessage(Button(1), "text", FreeText::kMessage, g_label.info);
+    LayoutUIControl_SetTextBoxMessage(Button(1), "text_light_01", FreeText::kMessage, g_label.info);
     LOG("pause screen: trick list added\n");
 }
 
@@ -206,7 +189,7 @@ void Arrow(StickPath::Point tip, StickPath::Point from, f32 x, f32 y, Colour c) 
 void DrawStick(const Entry& e, f32 x, f32 y) {
     draw::Disc(x, y, kRadius + 7, kWell);
     draw::Ring(x, y, kRadius + 7, 2.0f, kGate);
-    const u32 frame = g_time % kLoop;
+    const u32 frame = OverlayTime() % kLoop;
     StickPath::Point at{0, 0};
     Colour stick = kGold;
     const auto line = [&](StickPath::Point a, StickPath::Point b, Colour c) {
@@ -237,7 +220,7 @@ void DrawStick(const Entry& e, f32 x, f32 y) {
             line({-1, 0}, {1, 0}, kPath);
             Arrow({1, 0}, {0, 0}, x, y, kPath);
             Arrow({-1, 0}, {0, 0}, x, y, kPath);
-            to = {g_time / kLoop % 2 ? -1.0f : 1.0f, 0};
+            to = {OverlayTime() / kLoop % 2 ? -1.0f : 1.0f, 0};
         } else {
             line({0, 0}, to, kPath);
             Arrow(to, {0, 0}, x, y, kPath);
@@ -296,16 +279,8 @@ void DrawEntry(const Entry& e, f32 left, f32 top, f32 width, f32 height) {
     draw::Paragraph(e.text, text, top - 43, 10.0f, room, 16.0f, kWhite);
 }
 
-void DrawList() {
-    const bool wide = SCGetAspectRatio() == 1;
+void DrawList(bool wide) {
     const f32 half = wide ? 372.0f : 284.0f, top = 206, bottom = -206;
-    const u8* section = At<u8*>(g_sectionManager, 0);
-    void* font = g_fontMgr ? FontMgr_GetFont(g_fontMgr, "kart_kanji_font.brfnt") : nullptr; // has all letters
-    if (!section || !font) {
-        g_open = false;
-        return;
-    }
-    draw::Begin(At<Mtx>(section, 0x390 + 0x04), font);
     const Sheet& sheet = kSheets[g_sheet];
     draw::Box(-half, bottom, half, top, kPanel);
     draw::Box(-half, top - 36, half, top, kBand);
@@ -322,6 +297,21 @@ void DrawList() {
     }
     const char foot[] = "Left / Right: turn the page     A: next     B: back";
     draw::Text(foot, -0.5f * draw::Width(foot, 9.5f), bottom + 8, 9.5f, kSoft);
+}
+
+bool PressInList(Overlay::Action action, u32 player) {
+    switch (action) {
+    case Overlay::kBack:
+    case Overlay::kStart:
+        UIControl_PlaySound(Button(1), kSoundMove, static_cast<s32>(player));
+        LOG("trick list closed\n");
+        return false;
+    case Overlay::kSelect:
+    case Overlay::kRight: Turn(1, player); break;
+    case Overlay::kLeft: Turn(-1, player); break;
+    default: break;
+    }
+    return true;
 }
 
 } // namespace
@@ -355,7 +345,7 @@ void InstallTutorial() {
 
 // Pages::RaceMenu::OnInit: also the pages after a race and those of other modes.
 HOOK(0x80858D60, void, RaceMenuInit, (u8* page)) {
-    g_open = false;
+    CloseOverlay();
     RaceMenuInit_original(page);
     const u32 table = At(page, 0);
     if ((table == kGrandPrixPause || table == kVsPause) && At(page, 0x54) == 3) {
@@ -365,7 +355,7 @@ HOOK(0x80858D60, void, RaceMenuInit, (u8* page)) {
 
 // Pages::RaceMenu::OnActivate
 HOOK(0x80859A2C, void, RaceMenuActivate, (u8* page)) {
-    g_open = false;
+    CloseOverlay();
     RaceMenuActivate_original(page);
 }
 
@@ -374,55 +364,9 @@ HOOK(0x8085A0F4, void, RaceMenuClick, (u8* page, u8* button, u32 player)) {
     const u32 table = At(page, 0);
     if (page == g_page && (table == kGrandPrixPause || table == kVsPause) && At(button, kButtonId) == kOurId) {
         PushButton_SetSelectionSoundId(button, 0);
-        g_open = true;
-        g_time = 0;
+        OpenOverlay({g_page, kManipulators, Button(0), DrawList, PressInList});
         LOG("trick list opened\n");
         return;
     }
     RaceMenuClick_original(page, button, player);
-}
-
-// ControlsManipulatorManager::CheckActions: active players +0x04, off +0x0C, then per player (from +0x54, 0x5C
-// bytes): actions +0x08 with a virtual update, frames since each was pressed (-1 = not) +0x0C, used up +0x30.
-HOOK(0x805F0E94, void, CheckActions, (u8* self)) {
-    if (!g_open || self != g_page + kManipulators) {
-        CheckActions_original(self);
-        return;
-    }
-    ++g_time;
-    enum : u32 { kSelect = 0, kBack, kStart, kLeft = 5, kRight = 6, kActions = 9 };
-    for (u32 p = 0; p < 5 && !self[0x0C]; ++p) {
-        void* holder = At(self, 0x04) >> p & 1 ? SectionPad_GetControllerHolder(g_sectionManager + 0x34, p) : nullptr;
-        if (!holder) {
-            continue;
-        }
-        u8* player = self + 0x54 + 0x5C * p;
-        At<void (*)(void*, void*)>(At<void*>(player, 0x08), 0x10)(player + 0x08, holder);
-        const auto pressed = [&](u32 action) { return !player[0x30 + action] && At<s32>(player, 0x0C + 4 * action) == 0; };
-        if (pressed(kBack) || pressed(kStart)) {
-            g_open = false;
-            UIControl_PlaySound(Button(1), kSoundMove, static_cast<s32>(p));
-            for (u32 a = 0; a < kActions; ++a) {
-                player[0x30 + a] = 1; // until they are let go: Start must not end the pause as well
-            }
-            LOG("trick list closed\n");
-            return;
-        }
-        if (pressed(kSelect) || pressed(kRight)) {
-            Turn(1, p);
-        } else if (pressed(kLeft)) {
-            Turn(-1, p);
-        }
-    }
-}
-
-// LayoutUIControl::Draw: one pass per layer (+0x84).
-HOOK(0x8063DB84, void, LayoutControlDraw, (u8* self, u32 layer)) {
-    if (g_open && At<u8*>(self, 0x64) == g_page + kControls) {
-        if (self == Button(0) && layer == At(self, 0x84)) {
-            DrawList();
-        }
-        return;
-    }
-    LayoutControlDraw_original(self, layer);
 }

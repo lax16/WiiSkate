@@ -33,6 +33,16 @@ but tricks need the second stick.
 The pause screen's picture of the controller shows which stick does the tricks, and its *Trick List*
 explains every trick with an animated picture of the stick movement (left and right turn the page, B goes back).
 
+*Licence Settings* in the main menu (the Mii at the top right) has *WiiSkate Settings*. They are kept for each licence, in
+a small file (`wiiskate.dat`) next to the game's save file:
+
+| Setting | Default | |
+|---|---|---|
+| Bloom | off | the game's glow around bright things |
+| Speedometer | off | the kart's speed during a race |
+| Input Display | off | sticks and buttons during a race; on a normal kart the D-pad instead of the trick stick |
+| Instant Menus | off | menu pages appear without sliding in and out |
+
 Peach, Daisy and Rosalina wear their biker suits on the board, because their dresses have no legs
 underneath. The suits come from the game's own files. On other karts they keep their dresses.
 
