@@ -26,19 +26,10 @@ bool Same(const char* a, const char* b) {
     return *a == *b;
 }
 
-bool Rig::HasPrefix(const char* name) const {
-    for (u32 i = 0; i < m_prefixLength; ++i) {
-        if (name[i] != m_prefix[i]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 s32 Rig::Find(const char* name) const {
     const Group* group = m_model->Section(Mdl0::kBones);
     for (u32 i = 0; i < Count(group); ++i) {
-        if (HasPrefix(group->Name(i)) && Same(group->Name(i) + m_prefixLength, name)) {
+        if (Same(group->Name(i), name)) {
             return static_cast<s32>(m_model->Bone(i)->Index());
         }
     }
@@ -55,19 +46,11 @@ bool Rig::Build(const Mdl0* model) {
         return false;
     }
     // Peach, Daisy and Rosalina have two skeletons in the menu: `skl_root`... in the biker suit and
-    // `pcd_skl_root`... in the dress, which is the one shown on karts.
-    m_prefixLength = 0;
+    // `pcd_skl_root`... in the dress. The game shrinks the one it hides, the suit on karts, to
+    // nothing. On the board it is the other way round.
+    constexpr u32 kDressPrefix = 4;
+    const auto isDress = [](const char* name) { return StartsWith(name, "pcd_"); };
     m_tail = {};
-    for (u32 i = 0; i < m_count && !m_prefixLength; ++i) {
-        const char* name = group->Name(i);
-        for (u32 n = 1; name[n - 1]; ++n) {
-            if (name[n - 1] == '_' && Same(name + n, "skl_root")) {
-                m_prefix = name;
-                m_prefixLength = n;
-                break;
-            }
-        }
-    }
     for (u32 i = 0; i < m_count; ++i) {
         const BoneData* data = model->Bone(i);
         if (data->Index() >= m_count) {
@@ -77,13 +60,18 @@ bool Rig::Build(const Mdl0* model) {
         b.parent = data->Parent() ? static_cast<s8>(data->Parent()->Index()) : -1;
         b.role = kRigid;
         b.side = 0;
-        const bool tail = HasPrefix(group->Name(i)) && StartsWith(group->Name(i) + m_prefixLength, "tail");
+        const bool tail = StartsWith(group->Name(i), "tail");
         if (tail && m_tail.count < kMaxTail) {
             m_tail.bone[m_tail.count++] = static_cast<u8>(data->Index());
         }
         b.onHead = false;
-        b.spare = !HasPrefix(group->Name(i));
-        b.matrixId = static_cast<u16>(data->MatrixId());
+        b.spare = isDress(group->Name(i));
+        b.matrixId = b.animated = static_cast<u16>(data->MatrixId());
+        for (u32 k = 0; k < m_count && !b.spare; ++k) { // the dress has the animation
+            if (isDress(group->Name(k)) && Same(group->Name(k) + kDressPrefix, group->Name(i))) {
+                b.animated = static_cast<u16>(model->Bone(k)->MatrixId());
+            }
+        }
         const Mtx& bind = data->Bind();
         b.rotation = FrameOf(bind.Column(0), bind.Column(1));
         b.position = bind.Column(3);
@@ -151,6 +139,7 @@ bool Rig::Build(const Mdl0* model) {
             const M3 back = Transpose(p.rotation);
             b.localOffset = back * (b.position - p.position);
             b.localRotation = back * b.rotation;
+            b.loose = MakeMtx(b.localRotation, b.localOffset);
             b.onHead = b.role == kRigid && (b.parent == m_head || p.onHead);
         }
     }
@@ -260,6 +249,10 @@ void Rig::PoseBones(const Pose& pose, f32 deck, Mtx* out) const {
     }
     for (u32 i = 0; i < m_count; ++i) {
         out[i] = MakeMtx(rotation[i], position[i]);
+        if (m_bones[i].spare) { // out of sight in the hips
+            constexpr f32 kNothing = 0.001f;
+            out[i] = MakeMtx({V3{kNothing, 0, 0}, V3{0, kNothing, 0}, V3{0, 0, kNothing}}, place(j[kHips]));
+        }
     }
 }
 
@@ -273,19 +266,19 @@ V3 Rig::Palm(const Pose& pose, f32 deck, int side) const {
 
 void Rig::AnimateLoose(const Mtx* world, Mtx* placed) {
     for (u32 i = 0; i < m_count; ++i) { // parents come first
-        const Bone& b = m_bones[i];
+        Bone& b = m_bones[i];
         if (!b.onHead) {
             continue;
         }
-        const Mtx& parent = world[m_bones[b.parent].matrixId];
+        const Mtx& parent = world[m_bones[b.parent].animated];
         const V3 x = parent.Column(0), y = parent.Column(1), z = parent.Column(2);
         const f32 det = Dot(x, Cross(y, z));
-        if (!(Abs(det) > 1e-6f)) {
-            continue;
+        if (Abs(det) > 1e-6f) { // else hidden already, by an earlier call in this frame
+            const f32 k = 1.0f / det;
+            const M3 back = Transpose({Cross(y, z) * k, Cross(z, x) * k, Cross(x, y) * k});
+            b.loose = MakeMtx(back, back * parent.Column(3) * -1.0f) * world[b.animated];
         }
-        const f32 k = 1.0f / det;
-        const M3 back = Transpose({Cross(y, z) * k, Cross(z, x) * k, Cross(x, y) * k});
-        placed[i] = placed[b.parent] * (MakeMtx(back, back * parent.Column(3) * -1.0f) * world[b.matrixId]);
+        placed[i] = placed[b.parent] * b.loose;
     }
     SwingTail(placed);
 }

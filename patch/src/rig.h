@@ -11,8 +11,6 @@ public:
     bool Ok() const { return m_ok; }
     f32 Scale() const { return m_scale; } // game units per Skate metre: how large the character is
     u32 Bones() const { return m_count; }
-    // False: a bone of a second skeleton, which the game hides itself.
-    bool Uses(u32 bone) const { return !m_bones[bone].spare; }
     u32 MatrixId(u32 bone) const { return m_bones[bone].matrixId; }
     // One matrix per bone, in the kart's axes; the deck root at height `deck` over the origin.
     void PoseBones(const Pose& pose, f32 deck, Mtx* out) const;
@@ -30,18 +28,19 @@ private:
         Role role;
         u8 side; // 0 left, 1 right
         bool onHead;
-        bool spare;
+        bool spare; // of the second skeleton, in the dress: hidden
         u16 matrixId;
+        u16 animated; // the matrix with the game's animation
         M3 rotation; // bind
         V3 position;
         V3 localOffset;
         M3 localRotation;
         M3 follow; // pose frame -> bone rotation
+        Mtx loose; // on the head: the game's animation, from the parent
     };
     void SwingTail(Mtx* placed);
     s32 Find(const char* name) const;
     V3 FloatingBody(const Pose& pose, f32 deck) const;
-    bool HasPrefix(const char* name) const;
     static constexpr u32 kMaxTail = 3;
     struct Tail {
         u32 count;
@@ -53,8 +52,6 @@ private:
         M3 axes;
     };
     Tail m_tail{};
-    const char* m_prefix = nullptr; // m_prefixLength characters before the names of the used bones
-    u32 m_prefixLength = 0;
     const Mdl0* m_model = nullptr;
     bool m_ok = false;
     bool m_legless = false; // King Boo: a round body with arms, which floats over the deck
