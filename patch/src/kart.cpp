@@ -4,6 +4,7 @@
 #include "flick.h"
 #include "game.h"
 #include "hook.h"
+#include "menu.h"
 #include "mdl.h"
 #include "skater.h"
 
@@ -164,7 +165,8 @@ bool WantsSkateboard(u32 player) {
 #else
     const bool local = At(racer, 0x10) == 0;
 #endif
-    return local && At(racer, 0x8) <= 2 && ModeHasSkateboards(scenario) && ClipsValid();
+    const bool picked = At(scenario, 0xB50) != 3 || PicksSkateboard(player);
+    return local && At(racer, 0x8) <= 2 && ModeHasSkateboards(scenario) && picked && ClipsValid();
 }
 
 namespace {

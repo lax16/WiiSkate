@@ -1,12 +1,14 @@
 // The Standard Karts look like what they are in the vehicle menu, a skateboard: name, button
 // picture and 3D preview with the character standing on it. A port of the PC version's
 // menu_board.cpp, which documents the game's structures. Only where picking one means skating:
-// single and multiplayer, Grand Prix, VS and battle; Time Trials and online show the kart. The mode
+// single and multiplayer, Grand Prix and VS; Time Trials and online show the kart, and in battle the
+// skateboard is a vehicle of its own (battle.cpp). The mode
 // can change without a reload, so everything is undone when it no longer applies.
 #include "board.h"
 #include "board_icon.h"
 #include "game.h"
 #include "hook.h"
+#include "menu.h"
 #include "rig.h"
 #include "skater.h"
 
@@ -25,6 +27,8 @@ bool MenuShowsSkateboard() {
     const u32 id = At(section, 0);
     return ((id >= 0x48 && id <= 0x4D) || id == 0x54) && ModeHasSkateboards(g_racedata + 0xC10);
 }
+
+bool InBattle() { return At(g_racedata, 0xC10 + 0xB50) == 3; }
 
 // --- Name ---
 
@@ -152,6 +156,15 @@ const MenuBoard* BoardFor(Mdl0* model) {
     return made ? free : nullptr;
 }
 
+// The model is a kart again.
+void UndoFor(const Pair& kart) {
+    for (MenuBoard& b : g_boards) {
+        if (kart.mdl[0] && b.Model() == kart.mdl[0]->Model()) {
+            b.Undo();
+        }
+    }
+}
+
 // Tells drivers apart that are loaded to the same address.
 u32 PrintOf(const Mdl0* model) {
     const u32 bones = Count(model->Section(Mdl0::kBones));
@@ -180,11 +193,15 @@ void UpdateView(View& v, u32 player, const u8* drivers, const u8* karts) {
         if (At(model, 0x08) > 2) {
             continue;
         }
+        const Pair kart = InstancesOf(At<u8*>(model, 0x04));
+        if (InBattle() && !ShowsSkateboard(player)) {
+            UndoFor(kart); // its button has the same model
+            continue;
+        }
         if (const Pair icon = InstancesOf(At<u8*>(model, 0x1C)); icon.mdl[0]) {
             v.iconBoard = BoardFor(icon.mdl[0]->Model());
             v.icon = v.iconBoard ? icon : Pair{};
         }
-        const Pair kart = InstancesOf(At<u8*>(model, 0x04));
         if (kart.mdl[0] && (v.board = BoardFor(kart.mdl[0]->Model())) && i == selected) {
             v.kart = kart;
         }
@@ -305,21 +322,14 @@ HOOK(0x8059E0E4, void*, MenuModelsDt, (void* self, s32 free)) {
 HOOK(0x805F8C88, s32, GetMsgId, (const u8* self, s32 id)) {
     for (const Range& range : kNames) {
         if (static_cast<u32>(id) - range.first < range.count) {
-            UpdateNames(self, MenuShowsSkateboard());
+            UpdateNames(self, MenuShowsSkateboard() && (!InBattle() || NamesSkateboard()));
         }
     }
     return GetMsgId_original(self, id);
 }
 
-// LayoutUIControl::SetPicturePane: `pane` gets the texture of the pane `picture`. In battle the vehicle
-// buttons are flat pictures, S / M / L_Kart_Red / _Blue: the control's own copy becomes the board's.
-HOOK(0x8063E0F0, void, SetPicturePane, (u8* self, const char* pane, const char* picture)) {
-    SetPicturePane_original(self, pane, picture);
-    if (!picture || !picture[0] || !(Same(picture + 1, "_Kart_Red") || Same(picture + 1, "_Kart_Blue")) || !MenuShowsSkateboard()) {
-        return;
-    }
+void ShowBoardIcon(u8* control, const char* pane, bool isBlue) {
     alignas(32) static u16 blue[kBoardIconWidth * kBoardIconHeight];
-    const bool isBlue = picture[7] == 'B';
     if (!blue[0]) {
         for (u32 i = 0; i < kBoardIconWidth * kBoardIconHeight; ++i) { // red and blue change places
             const u32 c = kBoardIcon[i];
@@ -329,14 +339,13 @@ HOOK(0x8063E0F0, void, SetPicturePane, (u8* self, const char* pane, const char* 
         DCFlushRange(blue, sizeof(blue));
         DCFlushRange(kBoardIcon, sizeof(kBoardIcon));
     }
-    u8* target = Layout_FindPane(self + 0xA8, pane);
+    u8* target = Layout_FindPane(control + 0xA8, pane);
     u8* material = target ? Pane_GetMaterial(target, 0) : nullptr;
-    // Its first texture, as in pause.cpp.
+    // Its first texture, as in pause.cpp; the control's own copy.
     u8* texture = material ? At<u8*>(material, 0x40) : nullptr;
     if (texture && texture[0x18] >> 4 == 5) {
         At<const void*>(texture, 0x00) = isBlue ? blue : kBoardIcon;
         At<u16>(texture, 0x08) = kBoardIconWidth;
         At<u16>(texture, 0x0A) = kBoardIconHeight;
-        LOG("menu: %s shows a skateboard\n", picture);
     }
 }

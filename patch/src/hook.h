@@ -5,7 +5,7 @@
 //
 //   HOOK(0x805788DC, void, KartUpdate, (void* self)) { KartUpdate_original(self); ... }
 //
-// The function's first instruction (`stwu r1, -n(r1)`, with one exception: InstallHooks) moves into a trampoline and a
+// The function's first instruction (`stwu r1, -n(r1)`, with two exceptions: InstallHooks) moves into a trampoline and a
 // branch takes its place. The stub around the replacement keeps the second half of the game's
 // callee-saved paired-single registers, which clang knows nothing about.
 struct Hook {

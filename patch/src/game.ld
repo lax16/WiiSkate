@@ -81,3 +81,6 @@ GXSetZMode = 0x80172824;
 GXLoadPosMtxImm = 0x8017310C;
 GXSetCurrentMtx = 0x80173214;
 RaceinfoPlayer_EndLap = 0x805349B8; /* test aid */
+PushButton_SetPlayerBitfield = 0x805BDBD4;
+LayoutUIControl_SetPicturePane = 0x8063E0F0;
+IsOnlineSection = 0x80860484;
